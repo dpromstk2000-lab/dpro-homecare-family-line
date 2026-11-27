@@ -1,3 +1,4 @@
+// HOMECARE_PUBLIC_DEMO_ROUTE_R1
 // DPRO 訪問介護・家族連絡 LINE
 // STEP HOMECARE-3-R1: ご本人デモ判定・表示分離修正
 (() => {
@@ -219,7 +220,7 @@
 
   function destination(profile = state.profile) {
     const suffix = state.identity?.isDemo
-      ? `?demo=1${state.identity.demoRole === 'client' ? '&demo_role=client' : ''}`
+      ? `?demo=1${qs.get('public_demo') === '1' ? '&public_demo=1' : ''}${state.identity.demoRole === 'client' ? '&demo_role=client' : ''}`
       : '';
     return profile?.role === 'client' ? `member.html${suffix}` : `family.html${suffix}`;
   }
@@ -466,18 +467,18 @@
       home = await api(memberMode ? '/member/home' : '/family/home');
     } catch (error) {
       if (['LINE_LINK_NOT_APPROVED', 'LINE_LOGIN_REQUIRED'].includes(error.code)) {
-        location.replace(`index.html${state.identity?.isDemo ? '?demo=1' : ''}`);
+        location.replace(`index.html${state.identity?.isDemo ? '?demo=1' + (qs.get('public_demo') === '1' ? '&public_demo=1' : '') : ''}`);
         return;
       }
       throw error;
     }
     state.home = home;
     if (memberMode && home.role !== 'client' && !home.demo) {
-      location.replace('family.html');
+      location.replace('family.html' + (qs.get('demo') === '1' && qs.get('public_demo') === '1' ? '?demo=1&public_demo=1' : ''));
       return;
     }
     if (!memberMode && home.role === 'client' && !home.demo) {
-      location.replace('member.html');
+      location.replace('member.html' + (qs.get('demo') === '1' && qs.get('public_demo') === '1' ? '?demo=1&public_demo=1' : ''));
       return;
     }
     renderHome(home, memberMode);

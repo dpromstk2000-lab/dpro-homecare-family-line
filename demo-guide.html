@@ -93,9 +93,9 @@ const CONFIG = {
   "pageTitle": "DPRO 訪問介護・家族連絡 LINE｜公開操作デモ・画面一覧",
   "heroCopy": "同じ訪問データを本人・家族、訪問スタッフ、サービス提供責任者、管理者で共有。訪問予定・現場記録・家族公開・事故や問い合わせ対応までを実画面で確認できます。",
   "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/lp-homecare.html",
-  "primaryDemoUrl": "family.html?demo=1",
-  "notice": "公開デモでは実在する利用者・家族・スタッフの氏名、住所、電話番号、鍵・入室情報、介護記録、事故情報を入力しないでください。転倒・急変・事故など緊急時はLINEの返信を待たず119または事業所へ電話してください。必ず架空情報で操作してください。",
-  "screenIntro": "01の家族画面から確認し、スタッフ、サービス提供責任者、管理者へ進むと、同じ訪問データが役割ごとにどうつながるかを実在画面だけで確認できます。",
+  "primaryDemoUrl": "family.html?demo=1&public_demo=1",
+  "notice": "公開DEMOは架空データの閲覧・操作確認用です。登録・更新・LINE送信は行いません。実在する介護情報や個人情報は入力しないでください。",
+  "screenIntro": "本人・家族・訪問スタッフ・サ責・管理者を各画面から切り替えて体験できます。",
   "journeyIntro": "家族の訪問予定・公開報告から、スタッフの訪問記録、サ責の承認・申し送り、管理者の事故・問い合わせ対応と全体管理までを順番に確認します。",
   "adminCode": "1234",
   "quickInfo": [
@@ -105,11 +105,11 @@ const CONFIG = {
     },
     {
       "label": "DEMO INFO",
-      "text": "?demo=1 / 管理者・サ責コード 1234"
+      "text": "管理者1234／既存のスタッフDEMO認証・閲覧操作確認用"
     },
     {
       "label": "SCREEN STRUCTURE",
-      "text": "4画面で5ステップ（04–05は同じOWNER PC）"
+      "text": "本人・家族・スタッフ・サ責・管理者の5画面"
     }
   ],
   "screens": [
@@ -123,8 +123,21 @@ const CONFIG = {
         "事業所連絡"
       ],
       "note": "DEMO01。内部申し送り、鍵・入室情報、未承認の訪問記録は家族画面へ表示されません。",
-      "url": "family.html?demo=1",
+      "url": "family.html?demo=1&public_demo=1",
       "cta": "家族ポータルを体験",
+      "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/lp-homecare.html"
+    },
+    {
+      "step": "01B / CLIENT",
+      "title": "本人ポータル｜訪問予定・公開報告",
+      "description": "ご本人向けの訪問予定と公開報告を確認できます。",
+      "tags": [
+        "訪問予定",
+        "公開報告"
+      ],
+      "note": "架空の本人データを閲覧します。",
+      "url": "member.html?demo=1&public_demo=1&demo_role=client",
+      "cta": "本人ポータルを開く",
       "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/lp-homecare.html"
     },
     {
@@ -136,8 +149,8 @@ const CONFIG = {
         "訪問記録",
         "申し送り"
       ],
-      "note": "demo=1では操作確認用のデモスタッフで開始できます。家族向けコメントは入力直後には公開されず承認待ちになります。",
-      "url": "staff.html?demo=1",
+      "note": "既存のDEMO専用スタッフ認証で開きます。記録の登録・送信は行いません。",
+      "url": "staff.html?demo=1&public_demo=1",
       "cta": "スタッフ訪問記録を開く",
       "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/lp-homecare.html"
     },
@@ -150,8 +163,8 @@ const CONFIG = {
         "家族公開",
         "申し送り"
       ],
-      "note": "管理コードは 1234。事故・問い合わせなど要対応項目も当日業務画面から確認できます。",
-      "url": "owner-ipad.html?demo=1",
+      "note": "既存の管理者DEMO認証（1234）で開きます。公開DEMOでデータ更新は行いません。",
+      "url": "owner-ipad.html?demo=1&public_demo=1",
       "cta": "サ責iPadを開く",
       "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/lp-homecare.html"
     },
@@ -164,8 +177,8 @@ const CONFIG = {
         "今日の稼働",
         "全体管理"
       ],
-      "note": "管理コードは 1234。04の事故・問い合わせ対応と05の事業所全体管理は同じOWNER PC内の別メニューで確認します。",
-      "url": "owner.html?demo=1",
+      "note": "既存の管理者DEMO認証（1234）で開きます。公開DEMOでデータ更新は行いません。",
+      "url": "owner.html?demo=1&public_demo=1",
       "cta": "オーナー管理を開く",
       "officialUrl": "https://dpromstk2000-lab.github.io/dpro-line-systems-site/lp-homecare.html"
     }

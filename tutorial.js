@@ -1,3 +1,4 @@
+// HOMECARE_PUBLIC_DEMO_TUTORIAL_R1
 /* DPRO TUTORIAL HOMECARE / STANDARD V1.1 / R3-R4
    Tutorial-owned UI state only. No business API write is issued here. */
 (() => {
@@ -189,6 +190,7 @@
   function tutorialUrl(stepNumber) {
     const step = stepByNumber(stepNumber);
     const url = new URL(step.route, location.href);
+    if (new URLSearchParams(location.search).get('public_demo') === '1') url.searchParams.set('public_demo','1');
     url.searchParams.set('demo', '1');
     url.searchParams.set('tutorial', TUTORIAL_NAME);
     url.searchParams.set('tstep', String(step.n));
@@ -629,7 +631,7 @@
         ? '・First10 完了'
         : '';
     button.setAttribute('aria-label', `HOMECARE 操作ガイドを開く${stateHint}`);
-    button.onclick = () => { location.href = 'guide-center.html'; };
+    button.onclick = () => { location.href = 'guide-center.html' + (new URLSearchParams(location.search).get('public_demo') === '1' ? '?demo=1&public_demo=1' : ''); };
   }
 
   function injectGuideLauncher() {

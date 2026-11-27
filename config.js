@@ -1,3 +1,4 @@
+// HOMECARE_PUBLIC_DEMO_STORAGE_R1
 // DPRO 訪問介護・家族連絡 LINE
 // STEP HOMECARE-15: 全画面回帰・管理権限分離・CSV数式実行防止
 window.DPRO_HOMECARE_CONFIG = Object.freeze({
@@ -8,8 +9,8 @@ window.DPRO_HOMECARE_CONFIG = Object.freeze({
   LIFF_ID: '',
   DEMO_LINE_USER_ID: 'UDEMO_HOMECARE_FAMILY_001',
   REQUEST_TIMEOUT_MS: 15000,
-  STAFF_SESSION_STORAGE_KEY: 'dpro_homecare_staff_session',
-  ADMIN_SESSION_STORAGE_KEY: 'dpro_homecare_admin_session'
+  STAFF_SESSION_STORAGE_KEY: (new URLSearchParams(location.search).get('demo') === '1' && new URLSearchParams(location.search).get('public_demo') === '1') ? 'dpro_homecare_staff_session_public_r1' : 'dpro_homecare_staff_session',
+  ADMIN_SESSION_STORAGE_KEY: (new URLSearchParams(location.search).get('demo') === '1' && new URLSearchParams(location.search).get('public_demo') === '1') ? 'dpro_homecare_admin_session_public_r1' + '_' + (location.pathname.endsWith('/records.html') ? 'owner.html' : location.pathname.split('/').pop()) : 'dpro_homecare_admin_session'
 });
 
 /* DPRO TUTORIAL R3-R4 loader.
