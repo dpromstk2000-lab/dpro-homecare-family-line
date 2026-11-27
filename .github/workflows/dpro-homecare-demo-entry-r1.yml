@@ -1,0 +1,149 @@
+name: DPRO HOMECARE DEMO ENTRY R1
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/dpro-homecare-demo-entry-r1.yml']
+permissions:
+  contents: write
+concurrency:
+  group: dpro-homecare-demo-entry-r1
+  cancel-in-progress: false
+jobs:
+  repair:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install QA tools
+        run: |
+          python -m pip install playwright==1.57.0
+          python -m playwright install chromium
+      - name: Patch and verify
+        run: |
+          cat > homecare-public-demo.js <<'JS'
+          (()=>{'use strict';
+          const q=new URLSearchParams(location.search), page=location.pathname.split('/').pop()||'index.html';
+          const publicDemo=q.get('demo')==='1'&&q.get('public_demo')==='1';
+          if(!publicDemo)return;
+          const c=window.DPRO_HOMECARE_CONFIG;
+          const apiOrigin='https://dpro-homecare-family-line-api.dpromstk2000.workers.dev';
+          const safe=c?.OFFICE_CODE==='dpro_homecare_demo'&&c?.API_BASE===apiOrigin;
+          const pages=['index.html','family.html','member.html','staff.html','owner-ipad.html','owner.html','schedule.html','records.html','settings.html','system-check.html','guide-center.html'];
+          if(!pages.includes(page)||(!safe&&page!=='guide-center.html'))return;
+          const blocked=()=>new Response(JSON.stringify({ok:false,error:'公開DEMOでは実データの登録・更新・送信は行いません。'}),{status:409,headers:{'Content-Type':'application/json'}});
+          if(safe){const original=window.fetch.bind(window);window.fetch=async function(resource,options={}){
+           const url=new URL(resource instanceof Request?resource.url:resource,location.href);if(url.origin!==apiOrigin)return original(resource,options);
+           const method=String(options.method||(resource instanceof Request?resource.method:'GET')).toUpperCase();
+           if(url.searchParams.getAll('office_code').length!==1||url.searchParams.get('office_code')!=='dpro_homecare_demo')return blocked();
+           if(['GET','HEAD','OPTIONS'].includes(method))return original(resource,options);
+           if(method==='POST'&&['/admin/logout','/staff/logout','/staff/demo-login'].includes(url.pathname))return original(resource,options);
+           if(method==='POST'&&url.pathname==='/admin/verify'){try{const body=JSON.parse(options.body||'{}');if(body.admin_code==='1234'&&['owner','coordinator','schedule','settings'].includes(body.scope))return original(resource,options)}catch{}}
+           return blocked();};}
+          function demoLink(file){const u=new URL(file,location.href);u.searchParams.set('demo','1');u.searchParams.set('public_demo','1');if(u.pathname.endsWith('/member.html'))u.searchParams.set('demo_role','client');return u.pathname.split('/').pop()+u.search+u.hash;}
+          function rewrite(a){try{const u=new URL(a.getAttribute('href'),location.href);if(u.origin!==location.origin||u.pathname.slice(0,u.pathname.lastIndexOf('/'))!==location.pathname.slice(0,location.pathname.lastIndexOf('/'))||!pages.includes(u.pathname.split('/').pop()))return;const h=demoLink(u.href);if(a.getAttribute('href')!==h)a.setAttribute('href',h);}catch{}}
+          function init(){if(document.getElementById('homecareDemoNav'))return;
+          const css=document.createElement('style');css.textContent=`#homecareDemoNav{box-sizing:border-box;width:calc(100% - 24px);max-width:1200px;margin:12px auto;padding:12px 14px;border:1px solid #9bcfc2;border-radius:14px;background:#eff9f5;color:#17493f;font:14px/1.5 sans-serif}#homecareDemoNav strong{font-size:17px}#homecareDemoNav p{margin:4px 0 8px}#homecareDemoNav .roles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}#homecareDemoNav a{box-sizing:border-box;min-width:0;display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;padding:4px;border:1px solid #91c6b8;border-radius:9px;background:white;color:#145647;font-weight:750;text-decoration:none}#homecareDemoNav a[aria-current=page]{background:#155b4c;color:white}#homecareDemoQuick{width:100%;min-height:48px;padding:8px;margin:6px 0;background:#08765e;color:white;border:0;border-radius:9px;font:700 16px/1.5 sans-serif;cursor:pointer}#homecareDemoNav a:focus-visible,#homecareDemoQuick:focus-visible{outline:3px solid #08765e;outline-offset:2px}@media(max-width:650px){#homecareDemoNav .roles{grid-template-columns:repeat(2,minmax(0,1fr))}}@media print{#homecareDemoNav,#homecareDemoQuick{display:none!important}}`;document.head.append(css);
+          const nav=document.createElement('nav');nav.id='homecareDemoNav';nav.setAttribute('aria-label','公開DEMO役割切替');const title=document.createElement('strong');title.textContent='DPRO 訪問介護｜公開DEMO';nav.append(title);const notice=document.createElement('p');notice.textContent='架空データの閲覧・操作確認用です。登録・更新・LINE送信は行いません。実在する介護情報や個人情報は入力しないでください。';nav.append(notice);const roles=document.createElement('div');roles.className='roles';for(const [file,label] of [['family.html','家族ポータル'],['member.html','本人ポータル'],['staff.html','訪問スタッフ'],['owner-ipad.html','サ責iPad'],['owner.html','管理者PC']]){const a=document.createElement('a');a.href=demoLink(file);a.textContent=label;if(page===file)a.setAttribute('aria-current','page');roles.append(a)}nav.append(roles);document.body.prepend(nav);
+          const form=document.querySelector('#loginForm,#adminForm');if(form&&['owner.html','owner-ipad.html','schedule.html','records.html','settings.html','staff.html'].includes(page)){const btn=document.createElement('button');btn.id='homecareDemoQuick';btn.type='button';btn.textContent=page==='staff.html'?'スタッフDEMOを再接続':'管理者DEMOを開く（1234）';form.before(btn);btn.addEventListener('click',()=>{if(page==='staff.html'){location.reload();return}const input=document.getElementById('adminCode'),submit=form.querySelector('button[type="submit"]');if(input&&submit&&!submit.disabled){input.value='1234';form.requestSubmit(submit);}});}
+          for(const id of ['prepareDemo','systemCheckLink']){const el=document.getElementById(id);if(el){el.hidden=true;el.style.setProperty('display','none','important');if('disabled'in el)el.disabled=true;}}
+          document.querySelectorAll('a[href]').forEach(rewrite);document.addEventListener('click',e=>{const a=e.target.closest?.('a[href]');if(a)rewrite(a)},true);new MutationObserver(records=>{for(const rec of records){if(rec.type==='attributes'&&rec.target.matches('a[href]'))rewrite(rec.target);for(const n of rec.addedNodes){if(n.nodeType===1){if(n.matches('a[href]'))rewrite(n);n.querySelectorAll('a[href]').forEach(rewrite)}}}}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['href']});}
+          if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();})();
+          JS
+          node --check homecare-public-demo.js
+          python - <<'PYCODE'
+          from pathlib import Path
+          import re,json,threading,http.server,functools
+          from playwright.sync_api import sync_playwright
+          root=Path.cwd();qa=root/'homecare-demo-qa';qa.mkdir(exist_ok=True)
+          cfg=root/'config.js';s=cfg.read_text();assert "OFFICE_CODE: 'dpro_homecare_demo'" in s and "API_BASE: 'https://dpro-homecare-family-line-api.dpromstk2000.workers.dev'" in s
+          if 'HOMECARE_PUBLIC_DEMO_STORAGE_R1' not in s:
+              # Separate public-preview sessions from ordinary staff and admin sessions, including distinct admin scopes.
+              for key,value in [('STAFF_SESSION_STORAGE_KEY','dpro_homecare_staff_session'),('ADMIN_SESSION_STORAGE_KEY','dpro_homecare_admin_session')]:
+                  old=f"{key}: '{value}'";assert old in s
+                  scope=" + '_' + (location.pathname.endsWith('/records.html') ? 'owner.html' : location.pathname.split('/').pop())" if key.startswith('ADMIN') else ''
+                  s=s.replace(old,f"{key}: (new URLSearchParams(location.search).get('demo') === '1' && new URLSearchParams(location.search).get('public_demo') === '1') ? '{value}_public_r1'{scope} : '{value}'",1)
+              s='// HOMECARE_PUBLIC_DEMO_STORAGE_R1\n'+s;cfg.write_text(s)
+          pages=['index.html','family.html','member.html','staff.html','owner-ipad.html','owner.html','schedule.html','records.html','settings.html','system-check.html']
+          for name in pages:
+              p=root/name;s=p.read_text();assert 'config.js' in s
+              if 'homecare-public-demo.js' not in s:
+                  m=re.search(r'<script\b[^>]*\bsrc=[\"\'](?:\./)?config\.js[^\"\']*[\"\'][^>]*>\s*</script>',s,re.I);assert m,name
+                  defer=' defer' if re.search(r'\bdefer\b',m.group()) else ''
+                  s=s[:m.end()]+f'\n  <script{defer} src="homecare-public-demo.js?v=R1"></script>'+s[m.end():]
+              p.write_text(s)
+          p=root/'guide-center.html';s=p.read_text();assert 'tutorial.js' in s
+          if 'homecare-public-demo.js' not in s:s=s.replace('<script src="tutorial.js">','<script src="homecare-public-demo.js?v=R1"></script>\n  <script src="tutorial.js">',1)
+          p.write_text(s)
+          # Preserve public-demo parameters through the existing programmatic navigation and tutorial.
+          p=root/'app.js';s=p.read_text();marker='HOMECARE_PUBLIC_DEMO_ROUTE_R1'
+          if marker not in s:
+              old="? `?demo=1${state.identity.demoRole === 'client' ? '&demo_role=client' : ''}`";assert old in s
+              s=s.replace(old,"? `?demo=1${qs.get('public_demo') === '1' ? '&public_demo=1' : ''}${state.identity.demoRole === 'client' ? '&demo_role=client' : ''}`",1)
+              old="location.replace(`index.html${state.identity?.isDemo ? '?demo=1' : ''}`);";assert old in s
+              s=s.replace(old,"location.replace(`index.html${state.identity?.isDemo ? '?demo=1' + (qs.get('public_demo') === '1' ? '&public_demo=1' : '') : ''}`);",1)
+              for dest in ['family','member']:
+                  old=f"location.replace('{dest}.html');";assert old in s
+                  s=s.replace(old,f"location.replace('{dest}.html' + (qs.get('demo') === '1' && qs.get('public_demo') === '1' ? '?demo=1&public_demo=1' : ''));",1)
+              s='// '+marker+'\n'+s;p.write_text(s)
+          p=root/'tutorial.js';s=p.read_text()
+          if 'HOMECARE_PUBLIC_DEMO_TUTORIAL_R1' not in s:
+              old="const url = new URL(step.route, location.href);";assert old in s;s=s.replace(old,old+"\n    if (new URLSearchParams(location.search).get('public_demo') === '1') url.searchParams.set('public_demo','1');",1)
+              old="location.href = 'guide-center.html';";assert old in s;s=s.replace(old,"location.href = 'guide-center.html' + (new URLSearchParams(location.search).get('public_demo') === '1' ? '?demo=1&public_demo=1' : '');",1);s='// HOMECARE_PUBLIC_DEMO_TUTORIAL_R1\n'+s;p.write_text(s)
+          p=root/'demo-guide.html';s=p.read_text();m=re.search(r'const CONFIG = (\{.*?\});',s,re.S);assert m
+          c=json.loads(m.group(1));assert '訪問介護' in c['systemName'];c['primaryDemoUrl']='family.html?demo=1&public_demo=1'
+          for x in c['screens']:
+              u=x['url'].split('?')[0];assert u in pages;x['url']=u+'?demo=1&public_demo=1'
+              if u=='staff.html':x['note']='既存のDEMO専用スタッフ認証で開きます。記録の登録・送信は行いません。'
+              elif u in ('owner.html','owner-ipad.html'):x['note']='既存の管理者DEMO認証（1234）で開きます。公開DEMOでデータ更新は行いません。'
+          if not any(x['url'].startswith('member.html') for x in c['screens']):c['screens'].insert(1,{'step':'01B / CLIENT','title':'本人ポータル｜訪問予定・公開報告','description':'ご本人向けの訪問予定と公開報告を確認できます。','tags':['訪問予定','公開報告'],'note':'架空の本人データを閲覧します。','url':'member.html?demo=1&public_demo=1&demo_role=client','cta':'本人ポータルを開く','officialUrl':c['officialUrl']})
+          c['quickInfo'][1]['text']='管理者1234／既存のスタッフDEMO認証・閲覧操作確認用';c['quickInfo'][2]['text']='本人・家族・スタッフ・サ責・管理者の5画面';c['notice']='公開DEMOは架空データの閲覧・操作確認用です。登録・更新・LINE送信は行いません。実在する介護情報や個人情報は入力しないでください。';c['screenIntro']='本人・家族・訪問スタッフ・サ責・管理者を各画面から切り替えて体験できます。'
+          s=s[:m.start(1)]+json.dumps(c,ensure_ascii=False,indent=2)+s[m.end(1):];p.write_text(s)
+          # Test actual frontend using a local HTTP server. All real external requests are intercepted.
+          class Quiet(http.server.SimpleHTTPRequestHandler):
+              def log_message(self,*args):pass
+          server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,directory=str(root)));threading.Thread(target=server.serve_forever,daemon=True).start();base=f'http://127.0.0.1:{server.server_port}/';results=[]
+          api='https://dpro-homecare-family-line-api.dpromstk2000.workers.dev';public='?demo=1&public_demo=1'
+          with sync_playwright() as pw:
+              browser=pw.chromium.launch(args=['--no-sandbox'])
+              for name in pages+['guide-center.html']:
+                  for width in [390,1440]:
+                      page=browser.new_page(viewport={'width':width,'height':900});external=[]
+                      def route(r):
+                          if r.request.url.startswith(base):r.continue_()
+                          else:external.append((r.request.method,r.request.url));r.abort()
+                      page.route('**/*',route);page.goto(base+name+public,wait_until='domcontentloaded');nav=page.locator('#homecareDemoNav');nav.wait_for();assert nav.locator('a').count()==5,name
+                      assert all('public_demo=1' in h and 'demo=1' in h for h in nav.locator('a').evaluate_all('(a)=>a.map(x=>x.getAttribute("href"))'))
+                      assert nav.evaluate('(e)=>{const r=e.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1}'),name
+                      if name in ['owner.html','owner-ipad.html','staff.html','schedule.html','records.html','settings.html']:assert page.locator('#homecareDemoQuick').count()==1,name
+                      if name!='guide-center.html':
+                          assert page.evaluate("DPRO_HOMECARE_CONFIG.ADMIN_SESSION_STORAGE_KEY.includes('_public_r1')")
+                          assert page.evaluate("async (api)=>{let r=await fetch(api+'/admin/verify?office_code=not_demo',{method:'POST',body:'{}'});let w=await fetch(api+'/admin/records/update?office_code=dpro_homecare_demo',{method:'POST',body:'{}'});return r.status===409&&w.status===409}",api),name
+                          assert not any('not_demo' in u or '/admin/records/update?' in u for _,u in external)
+                      results.append({'page':name,'width':width,'entry_and_guard':'PASS'});page.close()
+                  page=browser.new_page();page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base) else r.abort());page.goto(base+name,wait_until='domcontentloaded');assert page.locator('#homecareDemoNav,#homecareDemoQuick').count()==0,name
+                  if name!='guide-center.html':assert page.evaluate("DPRO_HOMECARE_CONFIG.ADMIN_SESSION_STORAGE_KEY==='dpro_homecare_admin_session'")
+                  results.append({'page':name,'normal_mode':'PASS'});page.close()
+              page=browser.new_page();page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base) else r.abort());page.goto(base+'demo-guide.html');assert 'public_demo=1' in page.locator('#primaryDemoLink').get_attribute('href');assert page.locator('a.open').count()==5;results.append({'page':'demo-guide.html','routing':'PASS'});browser.close()
+          server.shutdown();report={'checks':results,'external_requests':'blocked','real_auth':'not tested','business_mutation':0};(qa/'RESULT.json').write_text(json.dumps(report,ensure_ascii=False,indent=2));print(json.dumps(report,ensure_ascii=False))
+          PYCODE
+          node --check config.js
+          node --check app.js
+          node --check tutorial.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DPRO-HOMECARE-DEMO-R1-QA
+          path: homecare-demo-qa/
+          if-no-files-found: warn
+      - name: Commit verified files only
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- config.js app.js tutorial.js homecare-public-demo.js index.html family.html member.html staff.html owner-ipad.html owner.html schedule.html records.html settings.html system-check.html guide-center.html demo-guide.html
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m 'DPRO HOMECARE DEMO ENTRY R1'
+          git push origin HEAD:main
