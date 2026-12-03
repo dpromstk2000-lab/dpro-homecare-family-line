@@ -44,3 +44,26 @@
 
 /* HOMECARE R1: compact common dashboard */
 .owner-header-inner,.owner-app{max-width:none}.owner-main{padding:16px 20px 48px}.owner-topbar{margin-bottom:12px}.owner-topbar h1{font-size:clamp(23px,2.1vw,30px);margin:3px 0}.owner-topbar p{margin:2px 0}.owner-section .summary-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.owner-section .summary-card{display:grid;gap:3px;text-align:left;min-width:0;min-height:94px;padding:12px 15px;cursor:pointer;font:inherit}.summary-card span{font-size:15px;line-height:1.3;overflow-wrap:anywhere}.summary-card strong{font-size:32px;line-height:1.1}.summary-card small{font-size:12px;color:var(--owner-muted)}.summary-card:hover,.summary-card:focus-visible{border-color:var(--owner-accent);outline:2px solid var(--owner-accent);outline-offset:1px}.homecare-quick{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:white;border:1px solid var(--owner-border);border-radius:12px;padding:10px 14px;margin-bottom:12px}.sidebar-links .homecare-guide{border-top:1px solid #ffffff55;margin-top:6px;padding-top:12px;font-weight:700}#homecareBackBar{margin-bottom:12px}#homecareBackBar[hidden]{display:none!important}@media(max-width:700px){.owner-main{padding:12px}.owner-section .summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.owner-section .summary-card{padding:10px;min-height:82px}.summary-card strong{font-size:28px}}
+
+/* HOMECARE R1A: keep all navigation reachable and use the full dashboard width. */
+.owner-body #homecareDemoNav{max-width:none;width:calc(100% - 24px);margin:6px auto;padding:7px 12px;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:4px 16px;border-radius:10px}
+.owner-body #homecareDemoNav strong{font-size:15px;grid-column:1;grid-row:1}
+.owner-body #homecareDemoNav .roles{grid-column:2;grid-row:1;gap:5px}
+.owner-body #homecareDemoNav p{grid-column:1/-1;grid-row:2;margin:0;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.owner-body #homecareDemoNav a{min-height:36px;padding:4px 5px;font-size:13px;line-height:1.35}
+.owner-app:not([hidden]) .owner-sidebar{position:static;top:auto;height:auto;max-height:none;overflow:visible;align-self:stretch;padding:16px 12px}
+.owner-sidebar .sidebar-office{padding:5px 8px 12px}
+.owner-sidebar nav{gap:4px;margin-top:10px}
+.owner-sidebar .nav-button{min-height:40px;padding:7px 9px;line-height:1.35;gap:8px}
+.owner-sidebar .sidebar-links{gap:3px;margin-top:12px;padding-top:10px}
+.owner-sidebar .sidebar-links a{display:flex;align-items:center;min-height:38px;padding:6px 9px;line-height:1.4;overflow-wrap:anywhere}
+.owner-sidebar .sidebar-links a:hover,.owner-sidebar .sidebar-links a:focus-visible{background:#ffffff18;outline-offset:2px;border-radius:6px}
+.owner-sidebar .sidebar-links .homecare-guide{margin-top:4px;padding-top:8px}
+.owner-main .dashboard-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.owner-main .dashboard-grid>.span-2{grid-column:1/-1}
+.owner-main .owner-card{min-width:0}
+.owner-main .owner-demo-banner:not([hidden]){padding:8px 12px;margin-bottom:12px}
+@media(min-width:901px){.owner-app{grid-template-columns:235px minmax(0,1fr)}.owner-main{padding:12px 16px 36px}}
+@media(max-width:900px){.owner-body #homecareDemoNav{grid-template-columns:1fr;gap:5px}.owner-body #homecareDemoNav strong,.owner-body #homecareDemoNav p,.owner-body #homecareDemoNav .roles{grid-column:1;grid-row:auto}.owner-body #homecareDemoNav p{order:1}.owner-body #homecareDemoNav .roles{order:2}.owner-body #homecareDemoNav a{min-height:44px}.owner-sidebar .nav-button,.owner-sidebar .sidebar-links a{min-height:44px}.owner-main .dashboard-grid{grid-template-columns:1fr}.owner-main .dashboard-grid>.span-2{grid-column:auto}}
+@media(max-width:650px){.owner-body #homecareDemoNav .roles{grid-template-columns:repeat(2,minmax(0,1fr))}.owner-app:not([hidden]) .owner-sidebar{padding:12px}.owner-main .owner-demo-banner:not([hidden]){flex-wrap:wrap;gap:4px}.owner-main .card-heading{flex-wrap:wrap}}
+@media print{.owner-body #homecareDemoNav{display:none!important}}
