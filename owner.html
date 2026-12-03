@@ -7,8 +7,8 @@
   <meta name="theme-color" content="#0b6b62">
   <title>オーナー管理｜DPRO訪問介護</title>
   <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="owner.css">
-<style id="dpro-chat-b-guide-style">.dpro-chat-b-guide-link{position:fixed;right:12px;bottom:12px;z-index:9999;display:inline-flex;align-items:center;min-height:42px;padding:8px 13px;border:1px solid #cbdad6;border-radius:999px;background:#fff;color:#0b5c54;text-decoration:none;font-weight:850;box-shadow:0 8px 24px rgba(0,0,0,.12)}@media(max-width:700px){.dpro-chat-b-guide-link{bottom:72px}}</style>
+  <link rel="stylesheet" href="owner.css?v=homecare-r1">
+
 </head>
 <body class="owner-body">
   <header class="owner-header">
@@ -52,13 +52,14 @@
         <button class="nav-button" data-section="staff">スタッフ</button>
       </nav>
       <div class="sidebar-links">
-        <a href="schedule.html?demo=1">訪問予定・定期予定</a>
+        <a href="schedule.html" data-homecare-route>訪問カレンダー・定期予定</a>
         <a href="records.html?demo=1">訪問記録の検索・出力</a>
         <a href="owner-ipad.html?demo=1">サービス提供責任者・当日業務</a>
         <a href="staff.html?demo=1">スタッフ画面</a>
         <a href="family.html?demo=1">家族画面</a>
         <a href="settings.html?demo=1">事業所設定・LINE連携</a>
         <a href="system-check.html?demo=1" id="systemCheckLink">営業前チェック</a>
+        <a class="homecare-guide" href="guide-center.html" data-homecare-route>操作ガイド</a>
       </div>
     </aside>
 
@@ -70,15 +71,18 @@
 
       <section class="owner-demo-banner" id="demoBanner" hidden><strong>デモ操作中</strong><span>架空の利用者・スタッフ情報を使用しています。</span></section>
 
+      <div id="homecareBackBar" hidden><button type="button" class="button button-secondary compact" id="homecareBack">← ダッシュボードへ戻る</button></div>
       <section class="owner-section active" data-owner-section="dashboard">
         <div class="summary-grid" id="summaryGrid"></div>
+        <div class="homecare-quick"><strong>訪問予定管理</strong><a class="button button-secondary compact" href="schedule.html" data-homecare-route>日・週・月カレンダー</a></div>
         <div class="dashboard-grid">
-          <article class="owner-card span-2"><div class="card-heading"><div><h2>本日の訪問</h2><p>予定・訪問中・完了・未割当てを確認します。</p></div><a class="text-link" href="schedule.html?demo=1">予定管理を開く</a></div><div id="todayVisitList" class="timeline-list"></div></article>
+          <article class="owner-card span-2"><div class="card-heading"><div><h2>本日の訪問</h2><p>予定・訪問中・完了・未割当てを確認します。</p></div><a class="text-link" href="schedule.html" data-homecare-route>予定管理を開く</a></div><div id="todayVisitList" class="timeline-list"></div></article>
           <article class="owner-card"><div class="card-heading"><div><h2>優先対応</h2><p>緊急度の高い項目です。</p></div></div><div id="priorityList" class="compact-list"></div></article>
           <article class="owner-card"><div class="card-heading"><div><h2>事業所状況</h2><p>利用者・スタッフの稼働状況です。</p></div></div><div id="officeStatus" class="metric-list"></div></article>
         </div>
       </section>
 
+      <section class="owner-section" data-owner-section="visit-detail"><div class="section-header"><div><h2 id="homecareVisitHeading">訪問一覧</h2><p id="homecareVisitCount" aria-live="polite"></p></div><a class="button button-secondary compact" href="schedule.html" data-homecare-route>訪問予定管理</a></div><div id="homecareVisitDetail" class="timeline-list"></div></section>
       <section class="owner-section" data-owner-section="records"><div class="section-header"><div><h2>訪問記録の確認</h2><p>提出済み記録を承認または差戻します。</p></div></div><div id="recordList" class="work-list"></div></section>
       <section class="owner-section" data-owner-section="reports"><div class="section-header"><div><h2>家族公開の承認</h2><p>訪問記録の承認後、家族向けコメントだけを公開します。</p></div></div><div id="reportList" class="work-list"></div></section>
       <section class="owner-section" data-owner-section="handovers"><div class="section-header"><div><h2>未解決の申し送り</h2><p>重要度と期限を確認し、対応済みにします。</p></div></div><div id="handoverListOwner" class="work-list"></div></section>
@@ -107,7 +111,7 @@
 
   <script src="config.js"></script>
   <script src="homecare-public-demo.js?v=R1"></script>
-  <script src="owner.js"></script>
-<a class="dpro-chat-b-guide-link" data-dpro-chat-b-guide href="guide-center.html" target="_blank" rel="noopener">操作ガイド</a>
+  <script src="owner.js?v=homecare-r1"></script>
+
 </body>
 </html>

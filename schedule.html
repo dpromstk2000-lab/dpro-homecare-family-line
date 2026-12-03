@@ -6,7 +6,7 @@
   <meta name="description" content="DPRO訪問介護・家族連絡 LINE 訪問予定・スタッフ割当て管理">
   <title>訪問予定・スタッフ割当て｜DPRO訪問介護</title>
   <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="schedule.css">
+  <link rel="stylesheet" href="schedule.css?v=homecare-r1">
 </head>
 <body>
   <header class="app-header">
@@ -19,6 +19,7 @@
         </div>
       </div>
       <div class="header-actions">
+        <a class="button button-secondary compact" id="homecareReturn" href="owner.html">← 管理画面</a>
         <button class="button button-secondary compact" id="reloadButton" type="button">更新</button>
       </div>
     </div>
@@ -94,6 +95,10 @@
         </div>
       </section>
 
+      <section class="card homecare-calendar" aria-labelledby="homecareCalHeading">
+        <div class="homecare-cal-head"><h2 id="homecareCalHeading">訪問カレンダー</h2><div class="homecare-cal-tools"><button type="button" class="button button-secondary compact" data-cal-mode="day">日</button><button type="button" class="button button-secondary compact" data-cal-mode="week">週</button><button type="button" class="button button-secondary compact" data-cal-mode="month">月</button><button type="button" class="button button-secondary compact" id="homecareCalPrev">前へ</button><button type="button" class="button button-secondary compact" id="homecareCalToday">今日</button><button type="button" class="button button-secondary compact" id="homecareCalNext">次へ</button></div></div>
+        <p id="homecareCalLabel" aria-live="polite"></p><div id="homecareCalGrid" class="homecare-cal-grid"></div><button type="button" class="button button-secondary compact" id="homecareCalClear" hidden>日付絞り込みを解除</button>
+      </section>
       <div class="schedule-layout">
         <section class="card visits-section">
           <div class="section-title-row">
@@ -202,6 +207,6 @@
 
   <script src="config.js"></script>
   <script src="homecare-public-demo.js?v=R1"></script>
-  <script src="schedule.js"></script>
+  <script src="schedule.js?v=homecare-r1"></script>
 </body>
 </html>

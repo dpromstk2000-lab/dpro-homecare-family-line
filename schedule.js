@@ -207,8 +207,33 @@
     });
   }
 
+  // HOMECARE R1: calendar uses the existing authenticated range API only.
+  let calMode='week', calAnchor='', calSelected='';
+  function calRange(anchor,mode){
+    const d=new Date(anchor+'T12:00:00+09:00');
+    if(mode==='day')return [anchor,anchor];
+    if(mode==='week'){const dow=(d.getUTCDay()+6)%7;const start=addDays(anchor,-dow);return [start,addDays(start,6)];}
+    const [y,m]=anchor.split('-').map(Number);const start=`${y}-${String(m).padStart(2,'0')}-01`;const last=new Date(Date.UTC(y,m,0)).getUTCDate();return [start,`${y}-${String(m).padStart(2,'0')}-${last}`];
+  }
+  function setCalRange(mode,anchor){calMode=mode;calAnchor=anchor;calSelected='';const [from,to]=calRange(anchor,mode);$('#dateFrom').value=from;$('#dateTo').value=to;return loadAll();}
+  function visitDay(v){return ymd(new Date(v.planned_start));}
+  function renderCalendar(){
+    const from=state.overview?.date_from,to=state.overview?.date_to;const grid=$('#homecareCalGrid');grid.replaceChildren();
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(from||'')||!/^\d{4}-\d{2}-\d{2}$/.test(to||'')||from>to){$('#homecareCalLabel').textContent='期間データ未取得';return;}
+    const rows=filteredVisits();const days=[];for(let d=from;d<=to&&days.length<32;d=addDays(d,1))days.push(d);
+    grid.classList.toggle('one-day',days.length===1);const range=calRange(calAnchor||from,calMode);const standard=range[0]===from&&range[1]===to;
+    $$('[data-cal-mode]').forEach(b=>b.setAttribute('aria-pressed',String(standard&&b.dataset.calMode===calMode)));
+    $('#homecareCalLabel').textContent=`${from} ～ ${to} ／ 表示条件 ${rows.length}件`+(calSelected?` ／ ${calSelected} を一覧表示`:'')+(standard?'':' ／ 指定期間');
+    $('#homecareCalClear').hidden=!calSelected;
+    if(days.length>1){
+      for(const w of ['月','火','水','木','金','土','日']){const el=document.createElement('span');el.className='homecare-cal-weekday';el.textContent=w;grid.append(el);}
+      const dow=(new Date(from+'T12:00:00+09:00').getUTCDay()+6)%7;for(let i=0;i<dow;i++){const blank=document.createElement('span');blank.className='homecare-cal-blank';grid.append(blank);}
+    }
+    for(const d of days){const list=rows.filter(v=>visitDay(v)===d);const active=list.filter(v=>['scheduled','confirmed','in_progress'].includes(v.status));const missing=active.filter(v=>(v.assignments||[]).filter(a=>a.assignment_role!=='observer').length<Number(v.required_staff_count||1)).length;const b=document.createElement('button');b.type='button';b.className='homecare-cal-day';b.setAttribute('aria-pressed',String(d===calSelected));const label=document.createElement('strong');label.textContent=d.slice(5).replace('-','/');const count=document.createElement('span');count.textContent=`訪問 ${list.length}件`;b.append(label,count);if(missing){const note=document.createElement('small');note.textContent=`未割当て ${missing}件`;b.append(note);}b.addEventListener('click',()=>{calSelected=d;renderVisits();$('#visitsList').scrollIntoView({block:'nearest'});});grid.append(b);}
+  }
   function renderVisits() {
-    const rows = filteredVisits();
+    renderCalendar();
+    const rows = filteredVisits().filter(v=>!calSelected||visitDay(v)===calSelected);
     $('#visibleCount').textContent = `${rows.length}件`;
     const container = $('#visitsList');
     if (!rows.length) {
@@ -477,7 +502,11 @@
     });
 
     $('#reloadButton').addEventListener('click', () => state.adminSession ? loadAll() : location.reload());
-    $('#applyRangeButton').addEventListener('click', loadAll);
+    $('#applyRangeButton').addEventListener('click',()=>{calSelected='';calAnchor=$('#dateFrom').value||ymd();loadAll();});
+    $$('[data-cal-mode]').forEach(b=>b.addEventListener('click',()=>setCalRange(b.dataset.calMode,calSelected||calAnchor||$('#dateFrom').value||ymd())));
+    $('#homecareCalToday').addEventListener('click',()=>setCalRange(calMode,ymd()));
+    for(const [id,step] of [['#homecareCalPrev',-1],['#homecareCalNext',1]])$(id).addEventListener('click',()=>{const anchor=calAnchor||$('#dateFrom').value||ymd();let next;if(calMode==='month'){const [y,m]=anchor.split('-').map(Number);const d=new Date(Date.UTC(y,m-1+step,1));next=d.toISOString().slice(0,10);}else next=addDays(anchor,step*(calMode==='week'?7:1));setCalRange(calMode,next);});
+    $('#homecareCalClear').addEventListener('click',()=>{calSelected='';renderVisits();});
     $('#statusFilter').addEventListener('change', renderVisits);
     $('#staffFilter').addEventListener('change', renderVisits);
 
@@ -577,8 +606,11 @@
       return;
     }
     const today = ymd();
-    $('#dateFrom').value = today;
-    $('#dateTo').value = addDays(today, 6);
+    const query=new URLSearchParams(location.search), inputDate=query.get('date');
+    calAnchor=/^\d{4}-\d{2}-\d{2}$/.test(inputDate||'')&&Number.isFinite(Date.parse(inputDate+'T12:00:00+09:00'))?inputDate:today;
+    calMode=inputDate&&calAnchor===inputDate?'day':'week';
+    const [initialFrom,initialTo]=calRange(calAnchor,calMode);$('#dateFrom').value=initialFrom;$('#dateTo').value=initialTo;
+    const back=new URL('owner.html',location.href);if(demo)back.searchParams.set('demo','1');if(demo&&query.get('public_demo')==='1')back.searchParams.set('public_demo','1');$('#homecareReturn').href=back.href;
     $('#generateFrom').value = addDays(today, 1);
     $('#generateTo').value = addDays(today, 14);
     $('#adminCode').value = demo ? '1234' : '';
