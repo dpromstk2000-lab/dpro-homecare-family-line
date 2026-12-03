@@ -1,0 +1,220 @@
+name: DPRO HOMECARE R1 common UI review
+'on':
+  workflow_dispatch: {}
+  push:
+    paths:
+      - .github/workflows/dpro-homecare-r1-common-ui-review.yml
+permissions:
+  contents: read
+concurrency:
+  group: homecare-r1-review-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Source lock and candidate patch (no push)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/homecare-patch.py" <<'PATCH_EOF'
+          from pathlib import Path
+          import hashlib,re
+          EXPECTED={'owner.html':'b44d3dfc097669faaa361ad856e4abafd0d8968b','owner.js':'6ac3fd69b1e7c74eeea851c813238102c938ffa1','owner.css':'990bf5fd84d875c86c660b77b1e0e55256bcf203','schedule.html':'dafc1b3ea3150b0fdc103f6173e306154642a3d9','schedule.js':'4b2af0e270605161eb963bc105fef6abdb8c4b0e','schedule.css':'9dd073f31d7768e67bc11738bde04249bc8b0686','config.js':'5c777958f47ed60471c37c43476ee84e535ea2bc','homecare-public-demo.js':'5e1fb26344c3d3a47f7eee146cd0339c3b491b5e'}
+          for p,sha in EXPECTED.items():
+           b=Path(p).read_bytes();assert hashlib.sha1(f'blob {len(b)}\0'.encode()+b).hexdigest()==sha,(p,'Concurrent edit: stop')
+          def rep(s,a,b):
+           assert s.count(a)==1,(a[:100],s.count(a));return s.replace(a,b,1)
+          h=Path('owner.html').read_text();j=Path('owner.js').read_text();c=Path('owner.css').read_text()
+          h=re.sub(r'<style id="dpro-chat-b-guide-style">.*?</style>','',h,flags=re.S)
+          h=rep(h,'<a class="dpro-chat-b-guide-link" data-dpro-chat-b-guide href="guide-center.html" target="_blank" rel="noopener">操作ガイド</a>','')
+          h=rep(h,'<a href="schedule.html?demo=1">訪問予定・定期予定</a>','<a href="schedule.html" data-homecare-route>訪問カレンダー・定期予定</a>')
+          h=rep(h,'<a href="system-check.html?demo=1" id="systemCheckLink">営業前チェック</a>','<a href="system-check.html?demo=1" id="systemCheckLink">営業前チェック</a>\n        <a class="homecare-guide" href="guide-center.html" data-homecare-route>操作ガイド</a>')
+          h=rep(h,'<section class="owner-section active" data-owner-section="dashboard">','<div id="homecareBackBar" hidden><button type="button" class="button button-secondary compact" id="homecareBack">← ダッシュボードへ戻る</button></div>\n      <section class="owner-section active" data-owner-section="dashboard">')
+          h=rep(h,'<div class="summary-grid" id="summaryGrid"></div>','<div class="summary-grid" id="summaryGrid"></div>\n        <div class="homecare-quick"><strong>訪問予定管理</strong><a class="button button-secondary compact" href="schedule.html" data-homecare-route>日・週・月カレンダー</a></div>')
+          h=rep(h,'<a class="text-link" href="schedule.html?demo=1">予定管理を開く</a>','<a class="text-link" href="schedule.html" data-homecare-route>予定管理を開く</a>')
+          h=rep(h,'<section class="owner-section" data-owner-section="records">','<section class="owner-section" data-owner-section="visit-detail"><div class="section-header"><div><h2 id="homecareVisitHeading">訪問一覧</h2><p id="homecareVisitCount" aria-live="polite"></p></div><a class="button button-secondary compact" href="schedule.html" data-homecare-route>訪問予定管理</a></div><div id="homecareVisitDetail" class="timeline-list"></div></section>\n      <section class="owner-section" data-owner-section="records">')
+          h=rep(h,'href="owner.css"','href="owner.css?v=homecare-r1"');h=rep(h,'src="owner.js"','src="owner.js?v=homecare-r1"')
+          j=rep(j,"function setSection(name){$$('.owner-section')", "function setSection(name){$('#homecareBackBar').hidden=name==='dashboard';$$('.owner-section')")
+          a=j.index('  function renderSummary(c)');b=j.index('  function renderVisits(',a)
+          j=j[:a]+'''  let selectedVisitMetric='all';
+            function visitMetricRows(visits,key){
+              if(key==='progress')return visits.filter(v=>v.status==='in_progress');
+              if(key==='unassigned')return visits.filter(v=>['scheduled','confirmed','in_progress'].includes(v.status)&& (v.assignments||[]).filter(a=>a.assignment_role!=='observer').length<Number(v.required_staff_count||1));
+              return visits;
+            }
+            function renderVisitDetail(){
+              if(!state.data)return;
+              const c=state.data.counts||{}, key=selectedVisitMetric;
+              const rows=visitMetricRows(state.data.visits||[],key);
+              const expected=Number(({all:c.today_visits,progress:c.in_progress,unassigned:c.unassigned})[key]||0);
+              $('#homecareVisitHeading').textContent=({all:'選択日の訪問',progress:'訪問中',unassigned:'担当未割当て'})[key];
+              $('#homecareVisitCount').textContent=`取得一覧 ${rows.length}件 ／ API集計 ${expected}件`+(rows.length!==expected?'（集計範囲に差があります。予定管理で確認してください）':'');
+              renderVisits(rows,'#homecareVisitDetail');
+            }
+            function renderSummary(c){
+              const rows=[['選択日の訪問',c.today_visits,'','all'],['訪問中',c.in_progress,'','progress'],['未割当て',c.unassigned,c.unassigned?'alert':'','unassigned'],['記録確認',c.pending_records,c.pending_records?'alert':'','records'],['家族公開',c.pending_family_reports,'','reports'],['申し送り',c.open_handovers,c.open_handovers?'alert':'','handovers'],['事故・ヒヤリ',c.open_incidents,c.serious_incidents?'alert':'','incidents'],['問い合わせ',c.open_inquiries,c.urgent_inquiries?'alert':'','inquiries'],['スタッフ一覧',(state.data?.staff||[]).length,'','staff']];
+              $('#summaryGrid').innerHTML=rows.map(([l,v,t,key])=>`<button type="button" class="summary-card ${t}" data-homecare-metric="${key}"><span>${escapeHtml(l)}</span><strong>${Number(v||0)}</strong><small>詳細を見る ›</small></button>`).join('');
+              $$('[data-homecare-metric]').forEach(button=>button.addEventListener('click',()=>{const key=button.dataset.homecareMetric;if(['all','progress','unassigned'].includes(key)){selectedVisitMetric=key;renderVisitDetail();setSection('visit-detail');}else setSection(key);}));
+              renderVisitDetail();
+            }
+          '''+j[b:]
+          j=rep(j,"function renderVisits(visits){$('#todayVisitList')", "function renderVisits(visits,target='#todayVisitList'){$(target)")
+          j=rep(j,'  function bind(){','''  function bind(){
+              $('#homecareBack').addEventListener('click',()=>setSection('dashboard'));
+              $$('[data-homecare-route]').forEach(a=>a.addEventListener('click',()=>{const u=new URL(a.href,location.href);if(demo)u.searchParams.set('demo','1');if(params.get('public_demo')==='1'&&demo)u.searchParams.set('public_demo','1');if(u.pathname.endsWith('/schedule.html'))u.searchParams.set('date',$('#workDate').value||ymd());a.href=u.href;}));''')
+          c+='''\n/* HOMECARE R1: compact common dashboard */
+          .owner-header-inner,.owner-app{max-width:none}.owner-main{padding:16px 20px 48px}.owner-topbar{margin-bottom:12px}.owner-topbar h1{font-size:clamp(23px,2.1vw,30px);margin:3px 0}.owner-topbar p{margin:2px 0}.owner-section .summary-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.owner-section .summary-card{display:grid;gap:3px;text-align:left;min-width:0;min-height:94px;padding:12px 15px;cursor:pointer;font:inherit}.summary-card span{font-size:15px;line-height:1.3;overflow-wrap:anywhere}.summary-card strong{font-size:32px;line-height:1.1}.summary-card small{font-size:12px;color:var(--owner-muted)}.summary-card:hover,.summary-card:focus-visible{border-color:var(--owner-accent);outline:2px solid var(--owner-accent);outline-offset:1px}.homecare-quick{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:white;border:1px solid var(--owner-border);border-radius:12px;padding:10px 14px;margin-bottom:12px}.sidebar-links .homecare-guide{border-top:1px solid #ffffff55;margin-top:6px;padding-top:12px;font-weight:700}#homecareBackBar{margin-bottom:12px}#homecareBackBar[hidden]{display:none!important}@media(max-width:700px){.owner-main{padding:12px}.owner-section .summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.owner-section .summary-card{padding:10px;min-height:82px}.summary-card strong{font-size:28px}}\n'''
+          Path('owner.html').write_text(h);Path('owner.js').write_text(j);Path('owner.css').write_text(c)
+          h=Path('schedule.html').read_text();j=Path('schedule.js').read_text();c=Path('schedule.css').read_text()
+          h=rep(h,'<button class="button button-secondary compact" id="reloadButton"','<a class="button button-secondary compact" id="homecareReturn" href="owner.html">← 管理画面</a>\n        <button class="button button-secondary compact" id="reloadButton"')
+          h=rep(h,'      <div class="schedule-layout">','''      <section class="card homecare-calendar" aria-labelledby="homecareCalHeading">
+                  <div class="homecare-cal-head"><h2 id="homecareCalHeading">訪問カレンダー</h2><div class="homecare-cal-tools"><button type="button" class="button button-secondary compact" data-cal-mode="day">日</button><button type="button" class="button button-secondary compact" data-cal-mode="week">週</button><button type="button" class="button button-secondary compact" data-cal-mode="month">月</button><button type="button" class="button button-secondary compact" id="homecareCalPrev">前へ</button><button type="button" class="button button-secondary compact" id="homecareCalToday">今日</button><button type="button" class="button button-secondary compact" id="homecareCalNext">次へ</button></div></div>
+                  <p id="homecareCalLabel" aria-live="polite"></p><div id="homecareCalGrid" class="homecare-cal-grid"></div><button type="button" class="button button-secondary compact" id="homecareCalClear" hidden>日付絞り込みを解除</button>
+                </section>
+                <div class="schedule-layout">''')
+          h=rep(h,'href="schedule.css"','href="schedule.css?v=homecare-r1"');h=rep(h,'src="schedule.js"','src="schedule.js?v=homecare-r1"')
+          insert='''  // HOMECARE R1: calendar uses the existing authenticated range API only.
+            let calMode='week', calAnchor='', calSelected='';
+            function calRange(anchor,mode){
+              const d=new Date(anchor+'T12:00:00+09:00');
+              if(mode==='day')return [anchor,anchor];
+              if(mode==='week'){const dow=(d.getUTCDay()+6)%7;const start=addDays(anchor,-dow);return [start,addDays(start,6)];}
+              const [y,m]=anchor.split('-').map(Number);const start=`${y}-${String(m).padStart(2,'0')}-01`;const last=new Date(Date.UTC(y,m,0)).getUTCDate();return [start,`${y}-${String(m).padStart(2,'0')}-${last}`];
+            }
+            function setCalRange(mode,anchor){calMode=mode;calAnchor=anchor;calSelected='';const [from,to]=calRange(anchor,mode);$('#dateFrom').value=from;$('#dateTo').value=to;return loadAll();}
+            function visitDay(v){return ymd(new Date(v.planned_start));}
+            function renderCalendar(){
+              const from=state.overview?.date_from,to=state.overview?.date_to;const grid=$('#homecareCalGrid');grid.replaceChildren();
+              if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(from||'')||!/^\\d{4}-\\d{2}-\\d{2}$/.test(to||'')||from>to){$('#homecareCalLabel').textContent='期間データ未取得';return;}
+              const rows=filteredVisits();const days=[];for(let d=from;d<=to&&days.length<32;d=addDays(d,1))days.push(d);
+              grid.classList.toggle('one-day',days.length===1);const range=calRange(calAnchor||from,calMode);const standard=range[0]===from&&range[1]===to;
+              $$('[data-cal-mode]').forEach(b=>b.setAttribute('aria-pressed',String(standard&&b.dataset.calMode===calMode)));
+              $('#homecareCalLabel').textContent=`${from} ～ ${to} ／ 表示条件 ${rows.length}件`+(calSelected?` ／ ${calSelected} を一覧表示`:'')+(standard?'':' ／ 指定期間');
+              $('#homecareCalClear').hidden=!calSelected;
+              if(days.length>1){
+                for(const w of ['月','火','水','木','金','土','日']){const el=document.createElement('span');el.className='homecare-cal-weekday';el.textContent=w;grid.append(el);}
+                const dow=(new Date(from+'T12:00:00+09:00').getUTCDay()+6)%7;for(let i=0;i<dow;i++){const blank=document.createElement('span');blank.className='homecare-cal-blank';grid.append(blank);}
+              }
+              for(const d of days){const list=rows.filter(v=>visitDay(v)===d);const active=list.filter(v=>['scheduled','confirmed','in_progress'].includes(v.status));const missing=active.filter(v=>(v.assignments||[]).filter(a=>a.assignment_role!=='observer').length<Number(v.required_staff_count||1)).length;const b=document.createElement('button');b.type='button';b.className='homecare-cal-day';b.setAttribute('aria-pressed',String(d===calSelected));const label=document.createElement('strong');label.textContent=d.slice(5).replace('-','/');const count=document.createElement('span');count.textContent=`訪問 ${list.length}件`;b.append(label,count);if(missing){const note=document.createElement('small');note.textContent=`未割当て ${missing}件`;b.append(note);}b.addEventListener('click',()=>{calSelected=d;renderVisits();$('#visitsList').scrollIntoView({block:'nearest'});});grid.append(b);}
+            }
+          '''
+          j=rep(j,'  function renderVisits() {\n    const rows = filteredVisits();',insert+'''  function renderVisits() {
+              renderCalendar();
+              const rows = filteredVisits().filter(v=>!calSelected||visitDay(v)===calSelected);''')
+          j=rep(j,"    $('#applyRangeButton').addEventListener('click', loadAll);",'''    $('#applyRangeButton').addEventListener('click',()=>{calSelected='';calAnchor=$('#dateFrom').value||ymd();loadAll();});
+              $$('[data-cal-mode]').forEach(b=>b.addEventListener('click',()=>setCalRange(b.dataset.calMode,calSelected||calAnchor||$('#dateFrom').value||ymd())));
+              $('#homecareCalToday').addEventListener('click',()=>setCalRange(calMode,ymd()));
+              for(const [id,step] of [['#homecareCalPrev',-1],['#homecareCalNext',1]])$(id).addEventListener('click',()=>{const anchor=calAnchor||$('#dateFrom').value||ymd();let next;if(calMode==='month'){const [y,m]=anchor.split('-').map(Number);const d=new Date(Date.UTC(y,m-1+step,1));next=d.toISOString().slice(0,10);}else next=addDays(anchor,step*(calMode==='week'?7:1));setCalRange(calMode,next);});
+              $('#homecareCalClear').addEventListener('click',()=>{calSelected='';renderVisits();});''')
+          j=rep(j,"    $('#dateFrom').value = today;\n    $('#dateTo').value = addDays(today, 6);",'''    const query=new URLSearchParams(location.search), inputDate=query.get('date');
+              calAnchor=/^\\d{4}-\\d{2}-\\d{2}$/.test(inputDate||'')&&Number.isFinite(Date.parse(inputDate+'T12:00:00+09:00'))?inputDate:today;
+              calMode=inputDate&&calAnchor===inputDate?'day':'week';
+              const [initialFrom,initialTo]=calRange(calAnchor,calMode);$('#dateFrom').value=initialFrom;$('#dateTo').value=initialTo;
+              const back=new URL('owner.html',location.href);if(demo)back.searchParams.set('demo','1');if(demo&&query.get('public_demo')==='1')back.searchParams.set('public_demo','1');$('#homecareReturn').href=back.href;''')
+          c+='''\n/* HOMECARE R1 */\n.schedule-shell{width:100%;max-width:none;padding:16px 20px 48px}.homecare-calendar{margin-bottom:14px;padding:14px}.homecare-cal-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.homecare-cal-head h2{margin:0;font-size:20px}.homecare-cal-tools{display:flex;flex-wrap:wrap;gap:6px}.homecare-cal-tools button[aria-pressed="true"],.homecare-cal-day[aria-pressed="true"]{outline:2px solid #0b6b62;background:#e0f3ec}.homecare-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin:8px 0}.homecare-cal-grid.one-day{grid-template-columns:minmax(0,1fr)}.homecare-cal-day{display:grid;text-align:left;gap:4px;min-width:0;min-height:65px;border:1px solid #c6dad5;border-radius:7px;background:#fff;padding:8px;color:#17312d;font:inherit;cursor:pointer;overflow-wrap:anywhere}.homecare-cal-day small{color:#a73324}.homecare-cal-weekday{text-align:center;color:#566c66;font-size:13px}.homecare-cal-day:focus-visible{outline:2px solid #0b6b62}@media(max-width:700px){.schedule-shell{padding:10px}.homecare-calendar{padding:8px}.homecare-cal-grid{gap:3px}.homecare-cal-day{padding:4px;font-size:11px;min-height:62px}.homecare-cal-day small{font-size:10px}.homecare-cal-tools{width:100%}.homecare-cal-tools button{min-width:36px}}\n'''
+          Path('schedule.html').write_text(h);Path('schedule.js').write_text(j);Path('schedule.css').write_text(c)
+          for path,ids in {'owner.html':['homecareBack','homecareVisitDetail','summaryGrid'],'schedule.html':['homecareCalGrid','homecareCalClear','homecareReturn']}.items():
+           s=Path(path).read_text();assert all(s.count(f'id="{x}"')==1 for x in ids)
+          assert 'dpro-chat-b-guide-link' not in Path('owner.html').read_text()
+          print('HOMECARE R1 source lock and patch: PASS')
+          PATCH_EOF
+          python "$RUNNER_TEMP/homecare-patch.py"
+          node --check owner.js
+          node --check schedule.js
+          git diff --check
+          git diff --stat
+      - name: Isolated browser mock QA
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/homecare-qa"
+          npm install --prefix "$RUNNER_TEMP/homecare-qa" playwright@1.52.0
+          "$RUNNER_TEMP/homecare-qa/node_modules/.bin/playwright" install --with-deps chromium
+          cat > "$RUNNER_TEMP/homecare-qa/qa.cjs" <<'QA_EOF'
+          const {chromium}=require('playwright');
+          const assert=require('node:assert/strict');
+          (async()=>{
+          const browser=await chromium.launch({headless:true});
+          let checks=0; const check=(v,name)=>{assert.ok(v,name);console.log('PASS '+name);checks++};
+          try{
+          const ctx=await browser.newContext({viewport:{width:1440,height:900}});const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+          const make=(date,id,status,required,assignments)=>({id,status,required_staff_count:required,planned_start:date+'T09:00:00+09:00',planned_end:date+'T09:30:00+09:00',service_type:'physical_care',client:{client_name:'架空利用者'+id},assignments});
+          const staff={id:'s1',staff_code:'S1',staff_name:'架空スタッフ',is_active:true};
+          const assigned=[{staff_id:'s1',staff,assignment_role:'primary'}];
+          const visits=d=>[make(d,'v1','scheduled',2,assigned),make(d,'v2','in_progress',1,assigned),make(d,'v3','cancelled',1,[])];
+          await page.route('**/*',async route=>{const u=new URL(route.request().url());if(u.hostname==='127.0.0.1')return route.continue();if(u.hostname!=='dpro-homecare-family-line-api.dpromstk2000.workers.dev')return route.abort();
+          const method=route.request().method();let body;
+          if(u.pathname==='/admin/verify'&&method==='POST')body={ok:true,admin_session:'mock-session'};
+          else if(method!=='GET')return route.fulfill({status:409,contentType:'application/json',body:'{"ok":false,"error":"QA blocks writes"}'});
+          else if(u.pathname==='/admin/owner/overview'){const d=u.searchParams.get('date');body={ok:true,date:d,office:{office_name:'架空事業所'},counts:{today_visits:3,in_progress:1,unassigned:1,pending_records:0,pending_family_reports:0,open_handovers:0,open_incidents:0,open_inquiries:0,active_staff:1,active_clients:3},visits:visits(d),records:[],family_reports:[],handovers:[],incidents:[],inquiries:[],staff:[staff]};}
+          else if(u.pathname==='/admin/schedule/options')body={ok:true,clients:[],service_types:[],weekdays:[],staff:[staff],plans:[]};
+          else if(u.pathname==='/admin/schedule/overview'){const d=u.searchParams.get('date_from');body={ok:true,date_from:d,date_to:u.searchParams.get('date_to'),counts:{visits:3,unassigned:1,multi_staff:1,active_recurring:0},visits:visits(d)};}
+          else if(u.pathname==='/admin/recurring-schedules')body={ok:true,schedules:[]};
+          else body={ok:true};
+          return route.fulfill({status:200,contentType:'application/json',headers:{'Access-Control-Allow-Origin':'*'},body:JSON.stringify(body)});});
+          const root='http://127.0.0.1:8765';
+          await page.goto(root+'/owner.html?demo=1&public_demo=1');await page.locator('[data-homecare-metric="unassigned"]').waitFor({timeout:20000});
+          check(await page.locator('[data-homecare-metric]').count()===9,'9 dashboard cards');
+          await page.locator('[data-homecare-metric="unassigned"]').click();check(await page.locator('#homecareVisitDetail .timeline-item').count()===1,'two-person shortfall excludes cancellation');
+          check((await page.locator('#homecareVisitCount').innerText()).includes('API集計 1件'),'API count comparison');
+          await page.locator('#homecareBack').click();check(await page.locator('[data-owner-section="dashboard"]').isVisible(),'return dashboard');
+          await page.locator('[data-homecare-metric="progress"]').click();check(await page.locator('#homecareVisitDetail .timeline-item').count()===1,'in-progress filter');
+          await page.locator('#homecareBack').click();await page.locator('[data-homecare-metric="reports"]').click();check(await page.locator('[data-owner-section="reports"]').isVisible(),'family approval navigation');
+          await page.locator('#homecareBack').click();check(await page.locator('.owner-sidebar .homecare-guide').count()===1,'left guide');
+          await page.setViewportSize({width:390,height:844});check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'mobile owner width');
+          await page.setViewportSize({width:1440,height:900});
+          await page.goto(root+'/schedule.html?demo=1&public_demo=1&date=2026-12-03');await page.locator('#adminCode').fill('1234');await page.locator('#adminForm button[type="submit"]').click();await page.locator('#homecareCalGrid .homecare-cal-day').first().waitFor({timeout:20000});
+          check(await page.locator('.homecare-cal-day').count()===1,'day view');
+          await page.locator('[data-cal-mode="week"]').click();await page.waitForFunction(()=>document.querySelectorAll('.homecare-cal-day').length===7);check(await page.locator('#dateFrom').inputValue()==='2026-11-30','week starts Monday');
+          await page.locator('[data-cal-mode="month"]').click();await page.waitForFunction(()=>document.querySelectorAll('.homecare-cal-day').length===31);check(await page.locator('#dateFrom').inputValue()==='2026-12-01','month start');
+          await page.locator('.homecare-cal-day').nth(1).click();check(await page.locator('#visibleCount').innerText()==='0件','day list filter');
+          await page.locator('#homecareCalClear').click();check(await page.locator('#visibleCount').innerText()==='3件','clear date filter');
+          await page.locator('#homecareCalNext').click();await page.waitForFunction(()=>document.querySelector('#dateFrom').value==='2027-01-01'&&document.querySelector('#rangeLabel').textContent.includes('2027-01-01'));check(await page.locator('.homecare-cal-day').count()===31,'year rollover');
+          check((await page.locator('#homecareReturn').getAttribute('href')).includes('public_demo=1'),'public demo return preserved');
+          check(errors.length===0,'no JavaScript exceptions: '+errors.join('; '));
+          console.log('MOCK QA PASS '+checks+'/'+checks+' (no real business API writes)');
+          }finally{await browser.close();}
+          })().catch(e=>{console.error(e);process.exit(1)});
+          QA_EOF
+          python -m http.server 8765 --bind 127.0.0.1 > "$RUNNER_TEMP/homecare-http.log" 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" || true' EXIT
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/owner.html >/dev/null && break; sleep 1; done
+          node "$RUNNER_TEMP/homecare-qa/qa.cjs"
+      - name: Read-only live Worker reachability
+        shell: bash
+        run: |
+          set -euo pipefail
+          for path in health system-check; do
+            code=$(curl --max-time 20 -sS -o "$RUNNER_TEMP/homecare-$path.json" -w '%{http_code}' "https://dpro-homecare-family-line-api.dpromstk2000.workers.dev/$path?office_code=dpro_homecare_demo") || code=000
+            echo "GET /$path HTTP $code (reachability only)"
+            python - "$RUNNER_TEMP/homecare-$path.json" <<'STATUS_EOF'
+          import json,sys
+          try:
+              d=json.load(open(sys.argv[1]))
+              print({k:d[k] for k in ('ok','service','version','status','productionGuard','environment','databaseVersion') if k in d and isinstance(d[k],(str,bool,int))})
+          except Exception:
+              print('No valid JSON response')
+          STATUS_EOF
+          done
+      - name: Prepare candidate files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/homecare-candidate"
+          cp owner.html owner.js owner.css schedule.html schedule.js schedule.css "$RUNNER_TEMP/homecare-candidate/"
+          git diff > "$RUNNER_TEMP/homecare-candidate/review.patch"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HOMECARE-R1-CANDIDATE
+          path: ${{ runner.temp }}/homecare-candidate/
+          if-no-files-found: error
+          retention-days: 7
