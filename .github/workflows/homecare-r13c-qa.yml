@@ -49,7 +49,7 @@ jobs:
           from pathlib import Path
           from playwright.sync_api import sync_playwright
           from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
-          import threading,functools,json,os,sys
+          import threading,functools,json,os,sys,traceback
           from urllib.parse import urlparse
           root=Path(sys.argv[1] if len(sys.argv)>1 else '/tmp/hc/dpro-homecare-family-line-main').resolve(); out=Path(sys.argv[2] if len(sys.argv)>2 else '/tmp/hcqa');out.mkdir(exist_ok=True,parents=True)
           class Quiet(SimpleHTTPRequestHandler):
@@ -81,21 +81,35 @@ jobs:
             c=browser.new_context(viewport={'width':w,'height':900 if w>=768 else 700},has_touch=w<768);c.route('**/*',route);c.on('page',lambda p:p.on('pageerror',lambda e:errors.append(str(e))));return c
            def test(name,fn):
             try:fn();checks.append({'test':name,'status':'PASS'})
-            except Exception as e:checks.append({'test':name,'status':'FAIL','error':str(e)[:600]});print(name,str(e)[:200],flush=True)
+            except Exception as e:
+             detail=traceback.format_exc()
+             checks.append({'test':name,'status':'FAIL','error':str(e),'traceback':detail})
+             print(name,detail,flush=True)
+             try:
+              for i,pg in enumerate(c.pages):
+               if not pg.is_closed():pg.screenshot(path=str(out/('FAIL-'+name.replace('/','-')+'-'+str(i)+'.png')),timeout=3000)
+             except Exception as shot_error:print('Failure screenshot:',repr(shot_error),flush=True)
            for w in (1440,768,390,320):
             for file,role in pages.items():
              c=context(w);p=c.new_page();p.set_default_timeout(6000)
              def popup_test():
-              p.goto(base+file+public,wait_until='domcontentloaded');p.locator('#hcSupportEntry').wait_for(state='visible',timeout=6000);assert p.locator('#hcSupportEntry').count()==1;assert p.locator('#dproGuideLauncher').count()==0;assert p.evaluate('window.HC_R13C_PUBLIC_GUARD===true');p.locator('#hcSupportEntry').click();d=p.locator('#hcSupportDialog');assert d.is_visible();assert d.locator('.hc-card').count()==3;rects=d.locator('.hc-card').evaluate_all('(es)=>es.map(e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.right,r.bottom]})');assert (len({round(r[1]) for r in rects})==1)==(w>650),rects;assert d.evaluate('(e)=>{const r=e.getBoundingClientRect();return r.x>=0&&r.right<=innerWidth+1&&r.y>=0&&r.bottom<=innerHeight+1}');
+              p.goto(base+file+public,wait_until='domcontentloaded');p.locator('#hcSupportEntry').wait_for(state='visible',timeout=6000)
+              assert p.locator('#hcSupportEntry').count()==1,'Support entry count'
+              assert p.locator('#dproGuideLauncher').count()==0,'Legacy duplicate launcher'
+              assert p.evaluate('window.HC_R13C_PUBLIC_GUARD===true'),'Public guard missing'
+              p.locator('#hcSupportEntry').click();d=p.locator('#hcSupportDialog');assert d.is_visible(),'Dialog not visible'
+              assert d.locator('.hc-card').count()==3,'Card count'
+              rects=d.locator('.hc-card').evaluate_all('(es)=>es.map(e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.right,r.bottom]})');assert (len({round(r[1]) for r in rects})==1)==(w>650),rects
+              assert d.evaluate('(e)=>{const r=e.getBoundingClientRect();return r.x>=0&&r.right<=innerWidth+1&&r.y>=0&&r.bottom<=innerHeight+1}'),'Dialog outside viewport'
               if file=='owner.html' and w in (1440,320):p.screenshot(path=str(out/f'popup-{w}.png'))
-              p.keyboard.press('Escape');assert not d.is_visible();assert p.evaluate('document.activeElement.id')=='hcSupportEntry'
-              p.locator('#hcSupportEntry').click();
+              p.keyboard.press('Escape');d.wait_for(state='hidden',timeout=6000);p.wait_for_function("document.activeElement.id==='hcSupportEntry'",timeout=6000)
+              p.locator('#hcSupportEntry').click()
               with p.expect_popup() as pop:d.locator('.hc-card-blue').click()
-              g=pop.value;g.wait_for_load_state('domcontentloaded');assert 'role='+role in g.url;g.locator('.hc-doc-roles button[aria-pressed=true]').wait_for();g.close();assert not d.is_visible()
-              p.locator('#hcSupportEntry').click();
+              g=pop.value;g.wait_for_load_state('domcontentloaded');assert 'role='+role in g.url,g.url;g.locator('.hc-doc-roles button[aria-pressed=true]').wait_for();g.close();d.wait_for(state='hidden',timeout=6000)
+              p.locator('#hcSupportEntry').click()
               with p.expect_popup() as pop:d.locator('.hc-card-yellow').click()
-              g=pop.value;g.wait_for_load_state('domcontentloaded');assert 'role='+role in g.url;g.close();assert not d.is_visible()
-              assert p.evaluate("async()=>{let a=await fetch('https://dpro-homecare-family-line-api.dpromstk2000.workers.dev/admin/records/update?office_code=dpro_homecare_demo',{method:'POST',body:'{}'});let b=await fetch('https://dpro-homecare-family-line-api.dpromstk2000.workers.dev/admin/verify?office_code=not_demo',{method:'POST',body:'{}'});return a.status===409&&b.status===409}")
+              g=pop.value;g.wait_for_load_state('domcontentloaded');assert 'role='+role in g.url,g.url;g.close();d.wait_for(state='hidden',timeout=6000)
+              assert p.evaluate("async()=>{let a=await fetch('https://dpro-homecare-family-line-api.dpromstk2000.workers.dev/admin/records/update?office_code=dpro_homecare_demo',{method:'POST',body:'{}'});let b=await fetch('https://dpro-homecare-family-line-api.dpromstk2000.workers.dev/admin/verify?office_code=not_demo',{method:'POST',body:'{}'});return a.status===409&&b.status===409}"),'Guard did not return both 409 statuses'
              test(f'popup/{file}/{w}',popup_test);c.close()
            for role,file in roles.items():
             for w in (1440,768,390,320):
@@ -121,9 +135,9 @@ jobs:
            for w in (1440,320):
             c=context(w);p=c.new_page()
             def normal_test():
-             p.goto(base+'family.html',wait_until='domcontentloaded');p.locator('#hcSupportEntry').wait_for();assert not p.evaluate('window.HC_R13C_PUBLIC_GUARD===true');p.locator('#hcSupportEntry').click();assert '別タブ' in p.locator('.hc-card-green').inner_text();
+             p.goto(base+'family.html',wait_until='domcontentloaded');p.locator('#hcSupportEntry').wait_for();assert not p.evaluate('window.HC_R13C_PUBLIC_GUARD===true'),'Unexpected public guard in normal mode';p.locator('#hcSupportEntry').click();assert '別タブ' in p.locator('.hc-card-green').inner_text(),'Wrong normal-mode tutorial hint'
              with p.expect_popup() as pop:p.locator('.hc-card-green').click()
-             g=pop.value;g.wait_for_load_state('domcontentloaded');assert g.url.startswith('https://dpromstk2000-lab.github.io/dpro-homecare-family-line/family.html?demo=1&public_demo=1');assert p.locator('#hcTour').count()==0;g.locator('#hcTour').wait_for();g.close()
+             g=pop.value;g.wait_for_load_state('domcontentloaded');assert g.url.startswith('https://dpromstk2000-lab.github.io/dpro-homecare-family-line/family.html?demo=1&public_demo=1'),g.url;assert p.locator('#hcTour').count()==0,'Tutorial in normal mode';g.locator('#hcTour').wait_for();g.close()
             test(f'normal/family/{w}',normal_test);c.close()
            c=context(390);p=c.new_page()
            def failclosed():
@@ -133,13 +147,12 @@ jobs:
             c=context(1440);p=c.new_page()
             for mode in ('quick','detail'):
              def print_test():
-              p.goto(base+f'homecare-print-r13c.html?role={role}&mode={mode}',wait_until='domcontentloaded');p.get_by_role('button',name='印刷・PDF保存').wait_for();p.evaluate('window.print=()=>window.__prints=(window.__prints||0)+1');p.get_by_role('button',name='印刷・PDF保存').click();assert p.evaluate('window.__prints')==1;pdf=out/f'{role}-{mode}.pdf';p.pdf(path=str(pdf),prefer_css_page_size=True,print_background=True);import fitz;doc=fitz.open(pdf);assert len(doc)==1 if mode=='quick' else len(doc)>=1;assert all(abs(x.rect.width-595.3)<2 and abs(x.rect.height-841.9)<2 and len(x.get_text().strip())>30 for x in doc);assert all(all(b[0]>=0 and b[1]>=0 and b[2]<=x.rect.width+1 and b[3]<=x.rect.height+1 for b in x.get_text('blocks')) for x in doc);[(x.get_pixmap(matrix=fitz.Matrix(1,1)).save(out/f'{role}-{mode}-{i+1}.png')) for i,x in enumerate(doc)];print(role,mode,len(doc),flush=True)
+              p.goto(base+f'homecare-print-r13c.html?role={role}&mode={mode}',wait_until='domcontentloaded');p.get_by_role('button',name='印刷・PDF保存').wait_for();p.evaluate('window.print=()=>window.__prints=(window.__prints||0)+1');p.get_by_role('button',name='印刷・PDF保存').click();assert p.evaluate('window.__prints')==1,'Print action did not invoke window.print exactly once';pdf=out/f'{role}-{mode}.pdf';p.pdf(path=str(pdf),prefer_css_page_size=True,print_background=True);import fitz;doc=fitz.open(pdf);assert (len(doc)==1 if mode=='quick' else len(doc)>=1),f'Page count {len(doc)}';assert all(abs(x.rect.width-595.3)<2 and abs(x.rect.height-841.9)<2 and len(x.get_text().strip())>30 for x in doc),'A4 size or printable text check';assert all(all(b[0]>=0 and b[1]>=0 and b[2]<=x.rect.width+1 and b[3]<=x.rect.height+1 for b in x.get_text('blocks')) for x in doc),'Text outside PDF page';[(x.get_pixmap(matrix=fitz.Matrix(1,1)).save(out/f'{role}-{mode}-{i+1}.png')) for i,x in enumerate(doc)];print(role,mode,len(doc),flush=True)
              test(f'print/{role}/{mode}',print_test)
             c.close()
            browser.close()
           server.shutdown();report={'checks':checks,'pass':sum(x['status']=='PASS' for x in checks),'fail':sum(x['status']=='FAIL' for x in checks),'external_blocked':len(denied),'business_write_attempts':writes,'page_errors':errors,'mode':'localhost real Chromium with simulated API, no real network','commit':os.environ.get('GITHUB_SHA','local-candidate')};(out/'result.json').write_text(json.dumps(report,ensure_ascii=False,indent=2));print(json.dumps({k:v for k,v in report.items() if k!='checks'},ensure_ascii=False),flush=True)
-
-          if report['fail'] or writes or errors:sys.exit(1)
+          if len(checks)!=89 or report['fail'] or writes or errors:sys.exit(1)
           PYCODE
           python "$RUNNER_TEMP/homecare-r13c-qa.py" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/homecare-r13c-qa"
       - uses: actions/upload-artifact@v4
