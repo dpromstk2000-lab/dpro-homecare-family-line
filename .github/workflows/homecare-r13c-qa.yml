@@ -1,0 +1,163 @@
+name: DPRO HOMECARE R13C isolated QA
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/homecare-r13c-qa.yml'
+      - 'homecare-r13c*'
+      - 'homecare-guide-r13c.html'
+      - 'homecare-print-r13c.html'
+      - 'guide-center.html'
+      - 'homecare-public-demo.js'
+      - 'tutorial.js'
+      - 'config.js'
+      - 'owner.html'
+      - 'owner-ipad.html'
+      - 'staff.html'
+      - 'family.html'
+      - 'member.html'
+      - 'schedule.html'
+      - 'records.html'
+      - 'settings.html'
+      - 'system-check.html'
+permissions:
+  contents: read
+jobs:
+  isolated-qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install isolated browser QA
+        run: |
+          python -m pip install playwright==1.57.0 pymupdf
+          python -m playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-cjk
+      - name: Syntax check
+        run: |
+          for f in *.js; do node --check "$f"; done
+      - name: Run isolated browser and PDF QA (no production requests)
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/homecare-r13c-qa"
+          cat > "$RUNNER_TEMP/homecare-r13c-qa.py" <<'PYCODE'
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright
+          from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
+          import threading,functools,json,os,sys,traceback
+          from urllib.parse import urlparse
+          root=Path(sys.argv[1] if len(sys.argv)>1 else '/tmp/hc/dpro-homecare-family-line-main').resolve(); out=Path(sys.argv[2] if len(sys.argv)>2 else '/tmp/hcqa');out.mkdir(exist_ok=True,parents=True)
+          class Quiet(SimpleHTTPRequestHandler):
+           def log_message(self,*args):pass
+          server=ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Quiet,directory=str(root)));threading.Thread(target=server.serve_forever,daemon=True).start();base=f'http://127.0.0.1:{server.server_port}/'; checks=[]; denied=[]; errors=[]; writes=[]
+          roles={'owner':'owner.html','coordinator':'owner-ipad.html','staff':'staff.html','family':'family.html','member':'member.html'}; pages={**{v:k for k,v in roles.items()},'records.html':'owner','schedule.html':'owner','settings.html':'owner','system-check.html':'owner'}
+          public='?demo=1&public_demo=1'; fixture={'ok':True,'admin_session':'fixture-only','session_token':'fixture-only','office':{'office_name':'架空QA事業所','office_code':'dpro_homecare_demo','is_demo':True},'version':'HOMECARE-R1B-DEMO-SERVER-GUARD-20261203','staff':[],'date':'2026-12-15','counts':{},'summary':{'upcoming_visits':0,'recent_reports':0,'open_messages':0},'client':{'client_name':'架空利用者','client_number':'QA001'},'user':{'family_name':'架空家族','relationship':'家族'},'permissions':{'can_view_schedules':True,'can_view_reports':True,'can_send_messages':True},'demo':True,'clients':[],'statuses':[],'visits':[],'records':[],'total':0,'offset':0,'limit':20,'schedules':[],'settings':{},'line_links':{},'service_types':[],'weekdays':[],'plans':[],'all_ok':True}
+          with sync_playwright() as pw:
+           browser=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or ('/usr/bin/chromium' if Path('/usr/bin/chromium').exists() else None),args=['--no-sandbox'])
+           def route(r):
+            u=r.request.url; path=urlparse(u).path
+            if u.startswith(base):r.continue_();return
+            demo='https://dpromstk2000-lab.github.io/dpro-homecare-family-line/'
+            if u.startswith(demo):
+             import mimetypes
+             f=root/urlparse(u).path.split('/')[-1]
+             if f.is_file():r.fulfill(status=200,content_type=mimetypes.guess_type(str(f))[0] or 'application/octet-stream',body=f.read_bytes())
+             else:r.fulfill(status=404,body='Not found')
+             return
+            if not u.startswith('https://dpro-homecare-family-line-api.dpromstk2000.workers.dev/'):denied.append(path);r.abort();return
+            if r.request.method not in ('GET','HEAD','OPTIONS') and path not in ('/admin/verify','/staff/demo-login','/admin/logout','/staff/logout'):
+             writes.append(path);r.abort();return
+            data=dict(fixture)
+            if path.startswith('/staff/'):data['staff']={'staff_name':'架空スタッフ','staff_code':'QA001'}
+            if path=='/member/home':data['role']='client'
+            elif path=='/family/home':data['role']='family'
+            r.fulfill(status=200,headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'*'},json=data)
+           def context(w):
+            c=browser.new_context(viewport={'width':w,'height':900 if w>=768 else 700},has_touch=w<768);c.route('**/*',route);c.on('page',lambda p:p.on('pageerror',lambda e:errors.append(str(e))));return c
+           def test(name,fn):
+            try:fn();checks.append({'test':name,'status':'PASS'})
+            except Exception as e:
+             detail=traceback.format_exc()
+             checks.append({'test':name,'status':'FAIL','error':str(e),'traceback':detail})
+             print(name,detail,flush=True)
+             try:
+              for i,pg in enumerate(c.pages):
+               if not pg.is_closed():pg.screenshot(path=str(out/('FAIL-'+name.replace('/','-')+'-'+str(i)+'.png')),timeout=3000)
+             except Exception as shot_error:print('Failure screenshot:',repr(shot_error),flush=True)
+           for w in (1440,768,390,320):
+            for file,role in pages.items():
+             c=context(w);p=c.new_page();p.set_default_timeout(6000)
+             def popup_test():
+              p.goto(base+file+public,wait_until='domcontentloaded');p.locator('#hcSupportEntry').wait_for(state='visible',timeout=6000)
+              assert p.locator('#hcSupportEntry').count()==1,'Support entry count'
+              assert p.locator('#dproGuideLauncher').count()==0,'Legacy duplicate launcher'
+              assert p.evaluate('window.HC_R13C_PUBLIC_GUARD===true'),'Public guard missing'
+              p.locator('#hcSupportEntry').click();d=p.locator('#hcSupportDialog');assert d.is_visible(),'Dialog not visible'
+              assert d.locator('.hc-card').count()==3,'Card count'
+              rects=d.locator('.hc-card').evaluate_all('(es)=>es.map(e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.right,r.bottom]})');assert (len({round(r[1]) for r in rects})==1)==(w>650),rects
+              assert d.evaluate('(e)=>{const r=e.getBoundingClientRect();return r.x>=0&&r.right<=innerWidth+1&&r.y>=0&&r.bottom<=innerHeight+1}'),'Dialog outside viewport'
+              if file=='owner.html' and w in (1440,320):p.screenshot(path=str(out/f'popup-{w}.png'))
+              p.keyboard.press('Escape');d.wait_for(state='hidden',timeout=6000);p.wait_for_function("document.activeElement.id==='hcSupportEntry'",timeout=6000)
+              p.locator('#hcSupportEntry').click()
+              with p.expect_popup() as pop:d.locator('.hc-card-blue').click()
+              g=pop.value;g.wait_for_url(base+f'homecare-guide-r13c.html?role={role}',wait_until='domcontentloaded',timeout=10000);assert g.url==base+f'homecare-guide-r13c.html?role={role}',repr(g.url);g.locator('.hc-doc-roles button').nth(list(roles).index(role)).wait_for(state='visible');assert g.locator('.hc-doc-roles button').nth(list(roles).index(role)).get_attribute('aria-pressed')=='true','Guide role not selected';g.close();d.wait_for(state='hidden',timeout=6000)
+              p.locator('#hcSupportEntry').click()
+              with p.expect_popup() as pop:d.locator('.hc-card-yellow').click()
+              g=pop.value;g.wait_for_url(base+f'homecare-print-r13c.html?role={role}',wait_until='domcontentloaded',timeout=10000);assert g.url==base+f'homecare-print-r13c.html?role={role}',repr(g.url);g.get_by_role('button',name='印刷・PDF保存').wait_for();assert g.locator('.hc-doc-roles button').nth(list(roles).index(role)).get_attribute('aria-pressed')=='true','Print role not selected';g.close();d.wait_for(state='hidden',timeout=6000)
+              assert p.evaluate("async()=>{let a=await fetch('https://dpro-homecare-family-line-api.dpromstk2000.workers.dev/admin/records/update?office_code=dpro_homecare_demo',{method:'POST',body:'{}'});let b=await fetch('https://dpro-homecare-family-line-api.dpromstk2000.workers.dev/admin/verify?office_code=not_demo',{method:'POST',body:'{}'});return a.status===409&&b.status===409}"),'Guard did not return both 409 statuses'
+             test(f'popup/{file}/{w}',popup_test);c.close()
+           for role,file in roles.items():
+            for w in (1440,768,390,320):
+             c=context(w);p=c.new_page();p.set_default_timeout(6000)
+             def tour_test():
+              p.goto(base+file+public,wait_until='domcontentloaded');p.locator('#hcSupportEntry').wait_for(state='visible');p.wait_for_timeout(250);p.locator('#hcSupportEntry').click();p.locator('.hc-card-green').click();p.locator('#hcTour').wait_for();assert len(c.pages)==1;n=0
+              while p.locator('#hcTour').count():
+               n+=1;assert n<20;next=p.locator('.hc-tour-controls button').last;assert next.is_enabled(),p.locator('#hcTourCopy').inner_text();assert p.evaluate('()=>{let a=document.querySelector("#hcTour").getBoundingClientRect(),b=document.querySelector("#hcTourMark").getBoundingClientRect();return a.left>=0&&a.top>=0&&a.right<=innerWidth+1&&a.bottom<=innerHeight+1&&(a.right<=b.left||a.left>=b.right||a.bottom<=b.top||a.top>=b.bottom)}');next.click();p.wait_for_timeout(30)
+              assert p.locator('#hcTourMark').count()==0
+             test(f'tour/{role}/{w}',tour_test);c.close()
+           for role in roles:
+            for w in (1440,768,390,320):
+             c=context(w);p=c.new_page()
+             def guide_test():
+              p.goto(base+f'homecare-guide-r13c.html?role={role}',wait_until='domcontentloaded');p.locator('.hc-doc-roles button[aria-pressed=true]').wait_for();n=p.locator('.hc-mobile-topic option').count();assert n>1
+              for i in range(n):
+               if w<=650:p.locator('.hc-mobile-topic').select_option(str(i))
+               else:p.locator('.hc-doc-toc button').nth(i).click()
+               assert f'{i+1}/{n}' in p.locator('.hc-doc-article .hc-note').first.inner_text()
+               assert p.locator('.hc-doc-article li').count()>0
+              assert p.locator('body').evaluate('(e)=>e.scrollWidth<=innerWidth+1')
+             test(f'guide/{role}/{w}',guide_test);c.close()
+           for w in (1440,320):
+            c=context(w);p=c.new_page()
+            def normal_test():
+             p.goto(base+'family.html',wait_until='domcontentloaded');p.locator('#hcSupportEntry').wait_for();assert not p.evaluate('window.HC_R13C_PUBLIC_GUARD===true'),'Unexpected public guard in normal mode';p.locator('#hcSupportEntry').click();assert '別タブ' in p.locator('.hc-card-green').inner_text(),'Wrong normal-mode tutorial hint'
+             with p.expect_popup() as pop:p.locator('.hc-card-green').click()
+             g=pop.value;g.wait_for_url('https://dpromstk2000-lab.github.io/dpro-homecare-family-line/family.html?demo=1&public_demo=1*',wait_until='domcontentloaded',timeout=10000);assert g.url.startswith('https://dpromstk2000-lab.github.io/dpro-homecare-family-line/family.html?demo=1&public_demo=1'),repr(g.url);assert p.locator('#hcTour').count()==0,'Tutorial in normal mode';g.locator('#hcTour').wait_for();assert g.evaluate('window.HC_R13C_PUBLIC_GUARD===true'),'Public guard missing in destination';g.close()
+            test(f'normal/family/{w}',normal_test);c.close()
+           c=context(390);p=c.new_page()
+           def failclosed():
+            p.goto(base+'family.html'+public,wait_until='domcontentloaded');p.locator('#hcSupportEntry').wait_for();p.route('**/config?office_code=dpro_homecare_demo',lambda r:r.fulfill(status=200,headers={'access-control-allow-origin':'*'},json={'ok':True,'version':'wrong-version','office':{'office_code':'dpro_homecare_demo','is_demo':True}}));p.locator('#hcSupportEntry').click();p.locator('.hc-card-green').click();p.get_by_text('サーバーの公開DEMO保護を確認できないため開始できません。更新して再試行してください。',exact=True).wait_for(timeout=7000);assert p.locator('#hcTour').count()==0
+           test('guard/server-version-fail-closed',failclosed);c.close()
+           for role in roles:
+            c=context(1440);p=c.new_page()
+            for mode in ('quick','detail'):
+             def print_test():
+              p.goto(base+f'homecare-print-r13c.html?role={role}&mode={mode}',wait_until='domcontentloaded');p.get_by_role('button',name='印刷・PDF保存').wait_for();p.evaluate('()=>{window.__prints=0;window.print=()=>{window.__prints++;};}');assert p.evaluate('window.__prints')==0,'Print spy not initialized';p.get_by_role('button',name='印刷・PDF保存').click();assert p.evaluate('window.__prints')==1,'Print action did not invoke window.print exactly once';p.evaluate('()=>document.fonts.ready.then(()=>true)');pdf=out/f'{role}-{mode}.pdf';p.pdf(path=str(pdf),prefer_css_page_size=True,print_background=True);import fitz;doc=fitz.open(pdf);assert (len(doc)==1 if mode=='quick' else len(doc)>=1),f'Page count {len(doc)}';assert all(abs(x.rect.width-595.3)<2 and abs(x.rect.height-841.9)<2 and len(x.get_text().strip())>30 for x in doc),'A4 size or printable text check';assert all(all(b[0]>=0 and b[1]>=0 and b[2]<=x.rect.width+1 and b[3]<=x.rect.height+1 for b in x.get_text('blocks')) for x in doc),'Text outside PDF page';[(x.get_pixmap(matrix=fitz.Matrix(1,1)).save(out/f'{role}-{mode}-{i+1}.png')) for i,x in enumerate(doc)];print(role,mode,len(doc),flush=True)
+             test(f'print/{role}/{mode}',print_test)
+            c.close()
+           browser.close()
+          server.shutdown();report={'checks':checks,'pass':sum(x['status']=='PASS' for x in checks),'fail':sum(x['status']=='FAIL' for x in checks),'external_blocked':len(denied),'business_write_attempts':writes,'page_errors':errors,'mode':'localhost real Chromium with simulated API, no real network','commit':os.environ.get('GITHUB_SHA','local-candidate')};(out/'result.json').write_text(json.dumps(report,ensure_ascii=False,indent=2));print(json.dumps({k:v for k,v in report.items() if k!='checks'},ensure_ascii=False),flush=True)
+          if len(checks)!=89 or report['fail'] or writes or errors:sys.exit(1)
+          PYCODE
+          python "$RUNNER_TEMP/homecare-r13c-qa.py" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/homecare-r13c-qa"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: HOMECARE-R13C-QA-${{ github.sha }}
+          path: ${{ runner.temp }}/homecare-r13c-qa
+          if-no-files-found: warn

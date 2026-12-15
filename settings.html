@@ -8,6 +8,9 @@
   <title>事業所設定・LINE連携｜DPRO訪問介護</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="settings.css">
+  <link rel="stylesheet" href="homecare-r13c.css">
+  <script defer src="homecare-r13c-data.js"></script>
+  <script defer src="homecare-r13c.js"></script>
 </head>
 <body class="settings-body">
   <header class="settings-header">
@@ -48,6 +51,7 @@
     <nav class="settings-tabs" aria-label="設定メニュー">
       <button class="tab-button active" data-tab="office" type="button">事業所設定</button>
       <button class="tab-button" data-tab="line" type="button">LINE連携承認 <span id="lineTabBadge">0</span></button>
+      <button type="button" class="hc-support-entry" id="hcSupportEntry">操作サポート</button>
     </nav>
 
     <section class="tab-panel active" data-panel="office">
@@ -146,7 +150,7 @@
   <div class="loading-overlay" id="loadingOverlay" hidden><span class="spinner"></span><strong>読み込み中</strong></div>
   <div class="toast" id="toast" hidden></div>
   <script src="config.js"></script>
-  <script src="homecare-public-demo.js?v=R1"></script>
+  <script src="homecare-public-demo.js?v=R13C"></script>
   <script src="settings.js"></script>
 </body>
 </html>

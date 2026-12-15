@@ -15,7 +15,8 @@ if(safe){const original=window.fetch.bind(window);window.fetch=async function(re
  if(['GET','HEAD','OPTIONS'].includes(method))return original(resource,options);
  if(method==='POST'&&['/admin/logout','/staff/logout','/staff/demo-login'].includes(url.pathname))return original(resource,options);
  if(method==='POST'&&url.pathname==='/admin/verify'){try{const body=JSON.parse(options.body||'{}');if(body.admin_code==='1234'&&['owner','coordinator','schedule','settings'].includes(body.scope))return original(resource,options)}catch{}}
- return blocked();};}
+ return blocked();};
+Object.defineProperty(window,"HC_R13C_PUBLIC_GUARD",{value:true,writable:false,configurable:false});}
 function demoLink(file){const u=new URL(file,location.href);u.searchParams.set('demo','1');u.searchParams.set('public_demo','1');if(u.pathname.endsWith('/member.html'))u.searchParams.set('demo_role','client');return u.pathname.split('/').pop()+u.search+u.hash;}
 function rewrite(a){try{const u=new URL(a.getAttribute('href'),location.href);if(u.origin!==location.origin||u.pathname.slice(0,u.pathname.lastIndexOf('/'))!==location.pathname.slice(0,location.pathname.lastIndexOf('/'))||!pages.includes(u.pathname.split('/').pop()))return;const h=demoLink(u.href);if(a.getAttribute('href')!==h)a.setAttribute('href',h);}catch{}}
 function init(){if(document.getElementById('homecareDemoNav'))return;

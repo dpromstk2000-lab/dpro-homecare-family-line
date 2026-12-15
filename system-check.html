@@ -8,9 +8,21 @@
   <title>営業前system-check｜DPRO訪問介護</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="system-check.css">
+  <link rel="stylesheet" href="homecare-r13c.css">
+  <style>
+    /* R13C: maintain the single support entry on mobile; keep legacy links hidden. */
+    @media screen and (max-width:620px) {
+      .check-body .check-header-inner { flex-wrap:wrap; gap:8px; }
+      .check-body .check-header .header-actions { display:flex; width:100%; justify-content:flex-start; }
+      .check-body .check-header .header-actions>a { display:none; }
+      .check-body .check-header .header-actions>.hc-support-entry { width:100%; text-align:left; }
+    }
+  </style>
+  <script defer src="homecare-r13c-data.js"></script>
+  <script defer src="homecare-r13c.js"></script>
 </head>
 <body class="check-body">
-  <header class="check-header"><div class="check-header-inner"><div class="check-brand"><span>DP</span><div><strong>営業前 system-check</strong><small>DPRO訪問介護・家族連絡 LINE</small></div></div><div class="header-actions"><a class="button button-secondary compact" href="owner.html?demo=1">管理画面</a><a class="button button-secondary compact" href="settings.html?demo=1">事業所設定</a></div></div></header>
+  <header class="check-header"><div class="check-header-inner"><div class="check-brand"><span>DP</span><div><strong>営業前 system-check</strong><small>DPRO訪問介護・家族連絡 LINE</small></div></div><div class="header-actions"><a class="button button-secondary compact" href="owner.html?demo=1">管理画面</a><a class="button button-secondary compact" href="settings.html?demo=1">事業所設定</a><button type="button" class="hc-support-entry" id="hcSupportEntry">操作サポート</button></div></div></header>
   <main class="check-shell">
     <section class="check-hero"><div><p class="eyebrow">PRE-SALES VALIDATION</p><h1>営業前に、API・DB・公開画面を一括確認</h1><p>異常項目だけを赤く表示し、デモデータの再準備もこの画面から行えます。</p></div><div class="overall-card pending" id="overallCard"><span>総合判定</span><strong id="overallText">未実行</strong><small id="overallCount">-</small></div></section>
     <section class="demo-banner" id="demoBanner" hidden><strong>デモ環境</strong><span>管理コード1234でデモ準備を実行できます。</span></section>
@@ -24,6 +36,6 @@
   </main>
   <div class="loading-overlay" id="loadingOverlay" hidden><span class="spinner"></span><strong>検査中</strong></div><div class="toast" id="toast" hidden></div>
   <script src="config.js"></script>
-  <script src="homecare-public-demo.js?v=R1"></script><script src="system-check.js"></script>
+  <script src="homecare-public-demo.js?v=R13C"></script><script src="system-check.js"></script>
 </body>
 </html>

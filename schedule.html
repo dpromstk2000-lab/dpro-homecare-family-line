@@ -7,6 +7,9 @@
   <title>訪問予定・スタッフ割当て｜DPRO訪問介護</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="schedule.css?v=homecare-r1">
+  <link rel="stylesheet" href="homecare-r13c.css">
+  <script defer src="homecare-r13c-data.js"></script>
+  <script defer src="homecare-r13c.js"></script>
 </head>
 <body>
   <header class="app-header">
@@ -21,6 +24,7 @@
       <div class="header-actions">
         <a class="button button-secondary compact" id="homecareReturn" href="owner.html">← 管理画面</a>
         <button class="button button-secondary compact" id="reloadButton" type="button">更新</button>
+        <button type="button" class="hc-support-entry" id="hcSupportEntry">操作サポート</button>
       </div>
     </div>
   </header>
@@ -206,7 +210,7 @@
   <div class="loading-overlay" id="loadingOverlay" hidden><div class="loading-card">処理中です…</div></div>
 
   <script src="config.js"></script>
-  <script src="homecare-public-demo.js?v=R1"></script>
+  <script src="homecare-public-demo.js?v=R13C"></script>
   <script src="schedule.js?v=homecare-r1"></script>
 </body>
 </html>

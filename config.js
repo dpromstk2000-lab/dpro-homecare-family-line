@@ -25,14 +25,14 @@ window.DPRO_HOMECARE_CONFIG = Object.freeze({
   if (!document.querySelector('link[data-dpro-tutorial-style]')) {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = 'tutorial.css';
+    link.href = 'tutorial.css?v=R13C';
     link.dataset.dproTutorialStyle = '1';
     document.head.appendChild(link);
   }
 
   if (!document.querySelector('script[data-dpro-tutorial-script]')) {
     const script = document.createElement('script');
-    script.src = 'tutorial.js';
+    script.src = 'tutorial.js?v=R13C';
     script.defer = true;
     script.dataset.dproTutorialScript = '1';
     document.head.appendChild(script);
