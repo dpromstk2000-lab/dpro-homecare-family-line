@@ -105,10 +105,10 @@ jobs:
               p.keyboard.press('Escape');d.wait_for(state='hidden',timeout=6000);p.wait_for_function("document.activeElement.id==='hcSupportEntry'",timeout=6000)
               p.locator('#hcSupportEntry').click()
               with p.expect_popup() as pop:d.locator('.hc-card-blue').click()
-              g=pop.value;g.wait_for_load_state('domcontentloaded');assert 'role='+role in g.url,g.url;g.locator('.hc-doc-roles button[aria-pressed=true]').wait_for();g.close();d.wait_for(state='hidden',timeout=6000)
+              g=pop.value;g.wait_for_url(base+f'homecare-guide-r13c.html?role={role}',wait_until='domcontentloaded',timeout=10000);assert g.url==base+f'homecare-guide-r13c.html?role={role}',repr(g.url);g.locator('.hc-doc-roles button').nth(list(roles).index(role)).wait_for(state='visible');assert g.locator('.hc-doc-roles button').nth(list(roles).index(role)).get_attribute('aria-pressed')=='true','Guide role not selected';g.close();d.wait_for(state='hidden',timeout=6000)
               p.locator('#hcSupportEntry').click()
               with p.expect_popup() as pop:d.locator('.hc-card-yellow').click()
-              g=pop.value;g.wait_for_load_state('domcontentloaded');assert 'role='+role in g.url,g.url;g.close();d.wait_for(state='hidden',timeout=6000)
+              g=pop.value;g.wait_for_url(base+f'homecare-print-r13c.html?role={role}',wait_until='domcontentloaded',timeout=10000);assert g.url==base+f'homecare-print-r13c.html?role={role}',repr(g.url);g.get_by_role('button',name='印刷・PDF保存').wait_for();assert g.locator('.hc-doc-roles button').nth(list(roles).index(role)).get_attribute('aria-pressed')=='true','Print role not selected';g.close();d.wait_for(state='hidden',timeout=6000)
               assert p.evaluate("async()=>{let a=await fetch('https://dpro-homecare-family-line-api.dpromstk2000.workers.dev/admin/records/update?office_code=dpro_homecare_demo',{method:'POST',body:'{}'});let b=await fetch('https://dpro-homecare-family-line-api.dpromstk2000.workers.dev/admin/verify?office_code=not_demo',{method:'POST',body:'{}'});return a.status===409&&b.status===409}"),'Guard did not return both 409 statuses'
              test(f'popup/{file}/{w}',popup_test);c.close()
            for role,file in roles.items():
@@ -137,7 +137,7 @@ jobs:
             def normal_test():
              p.goto(base+'family.html',wait_until='domcontentloaded');p.locator('#hcSupportEntry').wait_for();assert not p.evaluate('window.HC_R13C_PUBLIC_GUARD===true'),'Unexpected public guard in normal mode';p.locator('#hcSupportEntry').click();assert '別タブ' in p.locator('.hc-card-green').inner_text(),'Wrong normal-mode tutorial hint'
              with p.expect_popup() as pop:p.locator('.hc-card-green').click()
-             g=pop.value;g.wait_for_load_state('domcontentloaded');assert g.url.startswith('https://dpromstk2000-lab.github.io/dpro-homecare-family-line/family.html?demo=1&public_demo=1'),g.url;assert p.locator('#hcTour').count()==0,'Tutorial in normal mode';g.locator('#hcTour').wait_for();g.close()
+             g=pop.value;g.wait_for_url('https://dpromstk2000-lab.github.io/dpro-homecare-family-line/family.html?demo=1&public_demo=1*',wait_until='domcontentloaded',timeout=10000);assert g.url.startswith('https://dpromstk2000-lab.github.io/dpro-homecare-family-line/family.html?demo=1&public_demo=1'),repr(g.url);assert p.locator('#hcTour').count()==0,'Tutorial in normal mode';g.locator('#hcTour').wait_for();assert g.evaluate('window.HC_R13C_PUBLIC_GUARD===true'),'Public guard missing in destination';g.close()
             test(f'normal/family/{w}',normal_test);c.close()
            c=context(390);p=c.new_page()
            def failclosed():
@@ -147,7 +147,7 @@ jobs:
             c=context(1440);p=c.new_page()
             for mode in ('quick','detail'):
              def print_test():
-              p.goto(base+f'homecare-print-r13c.html?role={role}&mode={mode}',wait_until='domcontentloaded');p.get_by_role('button',name='印刷・PDF保存').wait_for();p.evaluate('window.print=()=>window.__prints=(window.__prints||0)+1');p.get_by_role('button',name='印刷・PDF保存').click();assert p.evaluate('window.__prints')==1,'Print action did not invoke window.print exactly once';pdf=out/f'{role}-{mode}.pdf';p.pdf(path=str(pdf),prefer_css_page_size=True,print_background=True);import fitz;doc=fitz.open(pdf);assert (len(doc)==1 if mode=='quick' else len(doc)>=1),f'Page count {len(doc)}';assert all(abs(x.rect.width-595.3)<2 and abs(x.rect.height-841.9)<2 and len(x.get_text().strip())>30 for x in doc),'A4 size or printable text check';assert all(all(b[0]>=0 and b[1]>=0 and b[2]<=x.rect.width+1 and b[3]<=x.rect.height+1 for b in x.get_text('blocks')) for x in doc),'Text outside PDF page';[(x.get_pixmap(matrix=fitz.Matrix(1,1)).save(out/f'{role}-{mode}-{i+1}.png')) for i,x in enumerate(doc)];print(role,mode,len(doc),flush=True)
+              p.goto(base+f'homecare-print-r13c.html?role={role}&mode={mode}',wait_until='domcontentloaded');p.get_by_role('button',name='印刷・PDF保存').wait_for();p.evaluate('()=>{window.__prints=0;window.print=()=>{window.__prints++;};}');assert p.evaluate('window.__prints')==0,'Print spy not initialized';p.get_by_role('button',name='印刷・PDF保存').click();assert p.evaluate('window.__prints')==1,'Print action did not invoke window.print exactly once';p.evaluate('()=>document.fonts.ready.then(()=>true)');pdf=out/f'{role}-{mode}.pdf';p.pdf(path=str(pdf),prefer_css_page_size=True,print_background=True);import fitz;doc=fitz.open(pdf);assert (len(doc)==1 if mode=='quick' else len(doc)>=1),f'Page count {len(doc)}';assert all(abs(x.rect.width-595.3)<2 and abs(x.rect.height-841.9)<2 and len(x.get_text().strip())>30 for x in doc),'A4 size or printable text check';assert all(all(b[0]>=0 and b[1]>=0 and b[2]<=x.rect.width+1 and b[3]<=x.rect.height+1 for b in x.get_text('blocks')) for x in doc),'Text outside PDF page';[(x.get_pixmap(matrix=fitz.Matrix(1,1)).save(out/f'{role}-{mode}-{i+1}.png')) for i,x in enumerate(doc)];print(role,mode,len(doc),flush=True)
              test(f'print/{role}/{mode}',print_test)
             c.close()
            browser.close()
