@@ -289,7 +289,7 @@
       const next = card.querySelector('[data-tutorial-next]');
       if (status) {
         status.className = 'dpro-tutorial-status ready';
-        status.textContent = skipped ? 'First10を終了しました。右下の「操作ガイド」から、いつでも最初から確認できます。' : 'First10 完了です。右下の「操作ガイド」から、いつでもReplayできます。';
+        status.textContent = skipped ? 'First10を終了しました。「操作サポート」から、いつでも最初から確認できます。' : 'First10 完了です。「操作サポート」から、いつでもReplayできます。';
       }
       if (next) {
         next.disabled = false;
@@ -634,16 +634,7 @@
     button.onclick = () => { location.href = 'guide-center.html' + (new URLSearchParams(location.search).get('public_demo') === '1' ? '?demo=1&public_demo=1' : ''); };
   }
 
-  function injectGuideLauncher() {
-    if (document.querySelector('#dproGuideLauncher')) return;
-    const demo = params.get('demo') === '1' || params.get('tutorial') === TUTORIAL_NAME;
-    if (!demo) return;
-    const button = document.createElement('button');
-    button.id = 'dproGuideLauncher';
-    button.type = 'button';
-    document.body.appendChild(button);
-    updateLauncher();
-  }
+  function injectGuideLauncher() { /* R13C: unified entry only. */ }
 
   function updateGuideProgress() {
     const el = document.querySelector('[data-guide-progress]');
@@ -668,8 +659,15 @@
     updateGuideProgress();
   }
 
-  function initTutorialFromUrl() {
-    if (params.get('tutorial') !== TUTORIAL_NAME) return;
+  async function initTutorialFromUrl() {
+    if (params.get('tutorial') !== TUTORIAL_NAME || window.HC_R13C_PUBLIC_GUARD !== true) return;
+    try {
+      const c=window.DPRO_HOMECARE_CONFIG;
+      if(c?.API_BASE!=='https://dpro-homecare-family-line-api.dpromstk2000.workers.dev'||c?.OFFICE_CODE!=='dpro_homecare_demo')return;
+      const r=await fetch(c.API_BASE+'/config?office_code=dpro_homecare_demo',{method:'GET',cache:'no-store',signal:AbortSignal.timeout(7000)});
+      const d=await r.json();
+      if(!r.ok||d.ok!==true||d.version!=='HOMECARE-R1B-DEMO-SERVER-GUARD-20261203'||d.office?.office_code!=='dpro_homecare_demo'||d.office?.is_demo!==true)return;
+    } catch { return; }
     const requested = validStep(Number(params.get('tstep'))) ? Number(params.get('tstep')) : safeReadState().currentStep;
     const step = stepByNumber(requested);
     if (pathName() !== step.route.toLowerCase()) {

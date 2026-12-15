@@ -8,6 +8,9 @@
   <title>訪問記録検索・出力｜DPRO訪問介護</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="records.css">
+  <link rel="stylesheet" href="homecare-r13c.css">
+  <script defer src="homecare-r13c-data.js"></script>
+  <script defer src="homecare-r13c.js"></script>
 </head>
 <body class="records-body">
   <header class="records-header no-print">
@@ -16,6 +19,7 @@
       <div class="records-header-actions">
         <a class="button button-secondary" id="ownerBackLink" href="owner.html">管理画面へ戻る</a>
         <button class="button button-secondary" id="logoutButton" type="button" hidden>ログアウト</button>
+        <button type="button" class="hc-support-entry" id="hcSupportEntry">操作サポート</button>
       </div>
     </div>
   </header>
@@ -106,7 +110,7 @@
   <div class="toast" id="toast" hidden></div>
 
   <script src="config.js"></script>
-  <script src="homecare-public-demo.js?v=R1"></script>
+  <script src="homecare-public-demo.js?v=R13C"></script>
   <script src="records.js"></script>
 </body>
 </html>

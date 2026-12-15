@@ -9,6 +9,9 @@
   <!-- HOMECARE-5-R3: 詳細ダイアログ内のform入れ子を解消 -->
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="staff.css">
+  <link rel="stylesheet" href="homecare-r13c.css">
+  <script defer src="homecare-r13c-data.js"></script>
+  <script defer src="homecare-r13c.js"></script>
 </head>
 <body>
   <header class="app-header staff-header">
@@ -23,6 +26,7 @@
       <div class="header-actions">
         <button class="button button-secondary compact" id="reloadButton" type="button">更新</button>
         <button class="button button-secondary compact" id="logoutButton" type="button" hidden>ログアウト</button>
+        <button type="button" class="hc-support-entry" id="hcSupportEntry">操作サポート</button>
       </div>
     </div>
   </header>
@@ -224,7 +228,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="config.js"></script>
-  <script src="homecare-public-demo.js?v=R1"></script>
+  <script src="homecare-public-demo.js?v=R13C"></script>
   <script src="staff.js"></script>
 </body>
 </html>
