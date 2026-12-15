@@ -9,6 +9,15 @@
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="system-check.css">
   <link rel="stylesheet" href="homecare-r13c.css">
+  <style>
+    /* R13C: maintain the single support entry on mobile; keep legacy links hidden. */
+    @media screen and (max-width:620px) {
+      .check-body .check-header-inner { flex-wrap:wrap; gap:8px; }
+      .check-body .check-header .header-actions { display:flex; width:100%; justify-content:flex-start; }
+      .check-body .check-header .header-actions>a { display:none; }
+      .check-body .check-header .header-actions>.hc-support-entry { width:100%; text-align:left; }
+    }
+  </style>
   <script defer src="homecare-r13c-data.js"></script>
   <script defer src="homecare-r13c.js"></script>
 </head>
