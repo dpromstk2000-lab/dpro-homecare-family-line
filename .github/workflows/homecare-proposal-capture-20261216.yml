@@ -1,0 +1,205 @@
+name: DPRO HOMECARE proposal isolated capture
+on:
+  push:
+    branches: [homecare-proposal-capture-20261216]
+    paths: ['.github/workflows/homecare-proposal-capture-20261216.yml']
+permissions:
+  contents: read
+jobs:
+  capture:
+    if: github.repository == 'dpromstk2000-lab/dpro-homecare-family-line' && github.ref == 'refs/heads/homecare-proposal-capture-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fixed source and change-scope check
+        shell: bash
+        run: |
+          set -euo pipefail
+          FIXED=52c107eb4e8ec794a8e05135cc667f0543786021
+          git merge-base --is-ancestor "$FIXED" HEAD
+          test "$(git diff --name-only "$FIXED" HEAD)" = '.github/workflows/homecare-proposal-capture-20261216.yml'
+          git checkout --detach "$FIXED"
+          test "$(git rev-parse HEAD)" = "$FIXED"
+          for f in *.js; do node --check "$f"; done
+          mkdir -p "$RUNNER_TEMP/homecare-proposal-capture"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare dependencies and public cover asset (before network isolation)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install playwright==1.57.0 pillow
+          python -m playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-cjk
+          OUT="$RUNNER_TEMP/homecare-proposal-capture"
+          if curl --fail --silent --show-error --location --max-time 30 'https://dpro-shop.com/systems/homecare-r10-hero.webp' -o "$OUT/official-cover.webp"; then
+            if [ "$(git hash-object "$OUT/official-cover.webp")" != '655d5b829f52f4dd3d1150838fd48e3b98072879' ]; then
+              echo 'Public asset differs from previously verified Git blob; cover withheld.' | tee "$OUT/cover-warning.txt"
+              rm -f "$OUT/official-cover.webp"
+            fi
+          else
+            echo 'Public cover download failed; cover withheld.' | tee "$OUT/cover-warning.txt"
+            rm -f "$OUT/official-cover.webp"
+          fi
+      - name: Isolated screenshot capture (no external network, no production API)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/homecare-capture.py" <<'PYCODE'
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright
+          from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+          from urllib.parse import urlparse, parse_qs
+          from datetime import datetime, timedelta, timezone
+          import functools, threading, json, os, sys, hashlib, traceback, re
+          ROOT=Path(os.environ['GITHUB_WORKSPACE']).resolve(); OUT=Path(os.environ['RUNNER_TEMP'])/'homecare-proposal-capture'; OUT.mkdir(exist_ok=True)
+          SHA='52c107eb4e8ec794a8e05135cc667f0543786021'; API='https://dpro-homecare-family-line-api.dpromstk2000.workers.dev'; JST=timezone(timedelta(hours=9))
+          now=datetime.now(JST); today=now.date().isoformat(); stamp=lambda d,h,m=0:f'{d}T{h:02d}:{m:02d}:00+09:00'
+          start=stamp(today,9); end=stamp(today,10); tomorrow=(now.date()+timedelta(days=1)).isoformat()
+          client={'id':'qa-c1','client_number':'QA001','client_name':'架空利用者 A','status':'active','address':'架空住所（撮影用）','mobility_notes':'移動前に足元を確認（架空）','allergy_notes':'確認済み・架空例','internal_attention':'職員内部の架空注意事項'}
+          client2={**client,'id':'qa-c2','client_number':'QA002','client_name':'架空利用者 B'}
+          staff=[{'id':'qa-s1','staff_code':'QA01','staff_name':'架空職員 A','primary_role':'helper','qualification':'介護福祉士（架空）','is_active':True},{'id':'qa-s2','staff_code':'QA02','staff_name':'架空職員 B','primary_role':'service_coordinator','qualification':'介護福祉士（架空）','is_active':True}]
+          office={'office_name':'架空訪問介護事業所','office_code':'dpro_homecare_demo','is_demo':True,'manager_name':'架空管理者','address':'架空住所（撮影用）'}
+          assignment={'staff_id':staff[0]['id'],'staff':staff[0],'assignment_role':'primary'}
+          visits=[{'id':'qa-v1','client':client,'client_id':client['id'],'service_type':'physical_care','planned_start':start,'planned_end':end,'status':'scheduled','required_staff_count':2,'assignments':[assignment],'fully_assigned':False,'staff':[staff[0]],'open_handover_count':1,'assignment_role':'primary'}, {'id':'qa-v2','client':client2,'client_id':client2['id'],'service_type':'daily_living','planned_start':stamp(today,11),'planned_end':stamp(today,12),'status':'in_progress','required_staff_count':1,'assignments':[assignment],'fully_assigned':True,'staff':[staff[0]],'assignment_role':'primary','record':{'started_at':stamp(today,11)}}, {'id':'qa-v3','client':client,'client_id':client['id'],'service_type':'combined','planned_start':stamp(today,14),'planned_end':stamp(today,15),'status':'completed','required_staff_count':1,'assignments':[assignment],'fully_assigned':True,'staff':[staff[0]],'assignment_role':'primary'}]
+          items=[{'id':'qa-i1','plan_item_id':'qa-i1','item_name':'体調・安全確認','result':'done','is_required':True,'instruction_text':'安全を確認して実施（架空）'},{'id':'qa-i2','plan_item_id':'qa-i2','item_name':'生活援助','result':'done','is_required':True,'instruction_text':'計画に沿って実施（架空）'}]
+          rec={'id':'qa-r1','record_status':'submitted','client':client,'visit':visits[2],'created_by_staff':staff[0],'submitted_by_staff':staff[0],'assigned_staff':staff,'client_condition':'落ち着いて過ごされました（架空）','service_summary':'計画に沿って介助・生活援助を実施（架空）','family_public_comment':'本日も予定通り訪問しました（架空）','internal_handover':'次回は移動前の安全確認（架空）','next_visit_attention':'足元の確認（架空）','started_at':visits[2]['planned_start'],'ended_at':visits[2]['planned_end'],'items':items}
+          report={'id':'qa-f1','client':client,'visit':visits[2],'report_title':'本日の訪問報告（架空）','public_comment':rec['family_public_comment'],'record_status':'approved','approval_status':'pending','created_at':start,'published_at':end}
+          hand={'id':'qa-h1','client':client,'title':'次回訪問時の確認（架空）','note_text':'移動前に足元を確認（架空）','importance':'urgent','created_at':start,'created_by_staff':staff[0],'requires_confirmation':True,'due_at':stamp(tomorrow,9)}
+          inq={'id':'qa-q1','client':client,'subject':'次回訪問時間の相談（架空）','detail':'次回の時間を相談したい（架空）','channel':'LINE','urgency':'urgent','status':'open','created_at':start}
+          inc={'id':'qa-e1','client':client,'incident_type':'near_miss','severity':'high','fact_summary':'移動時に足元を再確認（架空）','initial_response':'安全確認・事業所への報告（架空）','manager_status':'open','family_contact_status':'pending','occurred_at':start,'reported_by_staff':staff[0]}
+          family={'id':'qa-fam','client_id':client['id'],'family_name':'架空ご家族 A','relationship':'家族'}
+          link={'id':'qa-link','applicant_name':'架空申請者 A','requested_role':'family','created_at':start,'client':client,'client_id':client['id'],'family':family,'family_member_id':family['id']}
+          counts={'today_visits':3,'in_progress':1,'unassigned':1,'pending_records':1,'pending_family_reports':1,'open_handovers':1,'urgent_handovers':1,'open_incidents':1,'serious_incidents':1,'open_inquiries':1,'urgent_inquiries':1,'active_clients':2,'active_staff':2,'returned_records':0}
+          base={'ok':True,'office':office,'version':'HOMECARE-R1B-DEMO-SERVER-GUARD-20261203','date':today,'demo':True,'clients':[client,client2],'staff':staff,'visits':visits,'counts':counts,'records':[rec],'family_reports':[report],'handovers':[hand],'inquiries':[inq],'incidents':[inc],'settings':{'family_report_requires_approval':True,'public_notice':'撮影専用の架空事業所です'},'families':[family]}
+          opts={'ok':True,'clients':[client,client2],'staff':staff,'service_types':[{'value':'physical_care','label':'身体介護'},{'value':'daily_living','label':'生活援助'},{'value':'combined','label':'身体介護＋生活援助'}],'weekdays':[{'value':i,'label':x} for i,x in enumerate('日月火水木金土')],'plans':[{'id':'qa-p1','client_id':client['id'],'plan_code':'QA01','plan_title':'架空介助計画'}],'statuses':[{'value':'submitted','label':'提出済み'},{'value':'approved','label':'承認済み'}]}
+          msg={'id':'qa-m1','direction':'office_to_family','subject':'次回訪問のご案内（架空）','message_text':'次回訪問は予定通りです（架空）','status':'resolved','created_at':start}
+          portal={'ok':True,'office':office,'demo':True,'client':client,'user':family,'summary':{'upcoming_visits':2,'recent_reports':1,'open_messages':1},'next_visit':{**visits[0],'planned_start':stamp(tomorrow,9),'planned_end':stamp(tomorrow,10)},'visits':[visits[0]],'reports':[report],'messages':[msg],'permissions':{'can_view_schedules':True,'can_view_reports':True,'can_send_messages':True}}
+          # Only explicitly defined mock GET endpoints; no generic successful responses.
+          def fixture(path,q):
+           if path=='/config':return {'ok':True,'office':office,'version':base['version']}
+           if path=='/admin/owner/overview':return {**base,'date':q.get('date',[today])[0]}
+           if path=='/admin/clients/search':return {'ok':True,'clients':[{**client,'families':[family]}]}
+           if path=='/admin/schedule/options' or path=='/admin/owner/records/options':return opts
+           if path=='/admin/schedule/overview':
+            a=q.get('date_from',[today])[0]; b=q.get('date_to',[today])[0]; rows=[v for v in visits if a<=v['planned_start'][:10]<=b];return {'ok':True,'date_from':a,'date_to':b,'visits':rows,'counts':{'visits':len(rows),'unassigned':int(bool(rows)),'multi_staff':int(bool(rows)),'active_recurring':1}}
+           if path=='/admin/recurring-schedules':return {'ok':True,'schedules':[{'id':'qa-recurring','client':client,'weekday':3,'start_time':'09:00','duration_minutes':60,'service_type':'physical_care','required_staff_count':2,'preferred_staff':staff[0],'is_active':True}]}
+           if path=='/admin/owner/record-search':return {'ok':True,'records':[rec],'total':1,'offset':0,'limit':20}
+           if path=='/admin/owner/records/qa-r1':return {'ok':True,'record':rec,'visit':visits[2],'client':client,'items':items}
+           if path=='/admin/settings':return {**base,'line_links':{'pending':[link],'history':[],'counts':{'pending':1,'approved':0,'rejected':0}}}
+           if path=='/staff/today':return {'ok':True,'office':office,'staff':staff[0],'summary':{'visits':3,'scheduled':1,'in_progress':1,'completed':1},'visits':visits}
+           if path in ['/staff/visits/qa-v1','/staff/visits/qa-v2','/staff/visits/qa-v3']:
+            v=next(v for v in visits if path.endswith(v['id'])); r=None if v['id']=='qa-v1' else {**rec,'started_at':v['planned_start'],'ended_at':v['planned_end'] if v['id']=='qa-v3' else None,'record_status':'submitted' if v['id']=='qa-v3' else 'draft'}
+            return {'ok':True,'visit':{**v,'record':r,'handovers':[hand],'assigned_staff':staff,'plan_items':items}}
+           if path in ['/member/home','/family/home']:return {**portal,'role':'client' if path.startswith('/member') else 'family'}
+           if path=='/family/visits':return {'ok':True,'visits':portal['visits']}
+           if path=='/family/reports':return {'ok':True,'reports':[report]}
+           if path=='/family/messages':return {'ok':True,'messages':[msg]}
+           if path=='/system-check':return {'ok':True,'all_ok':True,'total':2,'passed':2,'failed':0,'items':[{'key':'worker_fixture','label':'模擬API（架空）','ok':True,'detail':'実Worker未接続'},{'key':'settings_fixture','label':'架空設定','ok':True,'detail':'本番未確認'}],'operations':{'pending_line_links':1}}
+           return None
+          class Handler(SimpleHTTPRequestHandler):
+           def log_message(self,*args):pass
+           def do_POST(self):self.send_error(405)
+          server=ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Handler,directory=str(ROOT)));threading.Thread(target=server.serve_forever,daemon=True).start();local=f'http://127.0.0.1:{server.server_port}'
+          manifest=[]; blocked=[]; mocked=[]; errors=[]; failures=[]; unknown=[]; nonget=[]
+          headers={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'GET'}
+          context_label=''
+          def route(r):
+           u=urlparse(r.request.url); method=r.request.method; origin=f'{u.scheme}://{u.netloc}'
+           if method!='GET':
+            nonget.append({'capture':context_label,'method':method,'origin':origin,'path':u.path});r.abort();return
+           if origin==local:r.continue_();return
+           if origin==API and parse_qs(u.query).get('office_code')==['dpro_homecare_demo']:
+            d=fixture(u.path,parse_qs(u.query));
+            if d is None:unknown.append({'capture':context_label,'path':u.path});r.fulfill(status=404,headers=headers,json={'ok':False,'error':'未定義の隔離GET'});return
+            mocked.append({'capture':context_label,'path':u.path});r.fulfill(status=200,headers=headers,json=d);return
+           blocked.append({'capture':context_label,'origin':origin,'path':u.path});r.abort()
+          roles={'owner.html':'管理者PC','owner-ipad.html':'サービス提供責任者iPad','staff.html':'訪問スタッフ','schedule.html':'予定管理','records.html':'記録検索','settings.html':'事業所設定','family.html':'家族','member.html':'本人','system-check.html':'営業前チェック'}
+          with sync_playwright() as pw:
+           browser=pw.chromium.launch(args=['--disable-background-networking','--disable-component-update','--disable-sync','--no-first-run'])
+           def shot(name,file,w,h,ready,actions=(),target=None,scroll=None,fill=None):
+            global context_label
+            context_label=name; c=browser.new_context(viewport={'width':w,'height':h},device_scale_factor=1,locale='ja-JP',timezone_id='Asia/Tokyo',service_workers='block',has_touch=w<768)
+            c.route('**/*',route);c.route_web_socket('**/*',lambda ws:ws.close());p=c.new_page();p.set_default_timeout(8000);p.on('pageerror',lambda e:errors.append({'capture':name,'error':str(e)}));before=len(errors);before_unknown=len(unknown);before_writes=len(nonget)
+            try:
+             # Fixture-only local session; no real authentication, no login POST.
+             c.add_init_script(script="""(()=>{if(location.hostname!=='127.0.0.1')return; const file=location.pathname.split('/').pop();sessionStorage.setItem('dpro_homecare_admin_session_public_r1_'+(file==='records.html'?'owner.html':file),'fixture-only');sessionStorage.setItem('dpro_homecare_staff_session_public_r1',JSON.stringify({token:'fixture-only',session:{staff:%s,office:%s}}));})()"""%(json.dumps(staff[0],ensure_ascii=False),json.dumps(office,ensure_ascii=False)))
+             p.goto(local+'/'+file+'?demo=1&public_demo=1',wait_until='domcontentloaded');p.locator(ready).first.wait_for(state='visible');p.wait_for_timeout(300)
+             if file in ('family.html','member.html'):p.wait_for_function("document.querySelector('#viewerName')?.textContent.includes('架空')")
+             if file=='settings.html':p.wait_for_function("document.querySelector('#officeName')?.value.includes('架空')")
+             for sel in actions:
+              if fill and sel==fill[0]:p.locator(sel).fill(fill[1])
+              else:p.locator(sel).first.click()
+              p.wait_for_timeout(450)
+             if file in ('family.html','member.html'):p.wait_for_function("document.querySelector('#viewerName')?.textContent.includes('架空')")
+             if file=='settings.html':p.wait_for_function("document.querySelector('#officeName')?.value.includes('架空')")
+             if target:p.locator(target).first.wait_for(state='visible')
+             if scroll:p.locator(scroll).first.scroll_into_view_if_needed();p.wait_for_timeout(250)
+             p.evaluate('document.fonts.ready');p.wait_for_timeout(250)
+             assert len(errors)==before,'page error';assert len(unknown)==before_unknown,'unexpected API';assert len(nonget)==before_writes,'non-GET blocked'
+             assert p.evaluate('document.documentElement.scrollWidth <= innerWidth+2'),'horizontal overflow'
+             text=p.locator('body').inner_text();assert '架空' in text or file=='system-check.html','fixture not shown'
+             if target:assert p.locator(target).first.is_visible(),'target hidden'
+             dest=OUT/(name+'.png');p.screenshot(path=str(dest),animations='disabled',full_page=False,timeout=12000)
+             manifest.append({'image':dest.name,'sha256':hashlib.sha256(dest.read_bytes()).hexdigest(),'source':file,'role':roles[file],'viewport':[w,h],'captured_utc':datetime.now(timezone.utc).isoformat(),'actions':list(actions),'visible_target':target or ready,'scroll':scroll,'fixture':'fixed source / mocked GET / local session / fictitious data / no real API','main_sha':SHA,'branch_sha':os.environ['GITHUB_SHA']})
+            except Exception as e:
+             failures.append({'name':name,'source':file,'error':str(e),'trace':traceback.format_exc()});print('FAIL',name,str(e),flush=True)
+            finally:c.close()
+           # PC core workspaces. Every click is navigation or opening a form only.
+           shot('owner-dashboard','owner.html',1440,960,'#summaryGrid button',target='#todayVisitList')
+           for sec in ['records','reports','handovers','inquiries','incidents','staff']:
+            shot('owner-'+sec,'owner.html',1440,960,'#summaryGrid button',[f'.nav-button[data-section="{sec}"]'],f'.owner-section[data-owner-section="{sec}"].active')
+           shot('owner-record-detail','owner.html',1440,960,'#summaryGrid button',['.nav-button[data-section="records"]','[data-record-id]'],'#recordDialog[open]')
+           shot('owner-client-search','owner.html',1440,960,'#summaryGrid button',['.nav-button[data-section="clients"]','#clientSearchInput','#clientSearchForm button[type=submit]'],'#clientSearchResult .work-item',fill=('#clientSearchInput','QA001'))
+           for mode in ['day','week','month']:
+            shot('schedule-'+mode,'schedule.html',1440,1100,'#homecareCalGrid .homecare-cal-day',[f'[data-cal-mode="{mode}"]'],'#homecareCalGrid .homecare-cal-day')
+           shot('schedule-visit-list','schedule.html',1440,1000,'#homecareCalGrid .homecare-cal-day',target='#visitsList .visit-card',scroll='#visitsList')
+           for panel in ['visitCreatePanel','recurringCreatePanel']:
+            shot('schedule-'+panel,'schedule.html',1440,1000,'#homecareCalGrid .homecare-cal-day',[f'[data-open-panel="{panel}"]'],f'#{panel}',f'#{panel}')
+           shot('schedule-recurring-list','schedule.html',1440,1000,'#homecareCalGrid .homecare-cal-day',target='#recurringList .recurring-item',scroll='#recurringList')
+           for tab in ['today','assignment','records','reports','handovers','alerts']:
+            shot('ipad-'+tab,'owner-ipad.html',1024,1000,'#todayVisitList .visit-item',[f'.tab-button[data-tab="{tab}"]'],f'[data-panel="{tab}"].active')
+           shot('ipad-assignment-dialog','owner-ipad.html',1024,1000,'#todayVisitList .visit-item',['.tab-button[data-tab="assignment"]','[data-assign-visit]'],'#assignmentDialog[open]')
+           shot('staff-list','staff.html',390,844,'#visitList .visit-card',target='#visitList .visit-card')
+           shot('staff-before-visit','staff.html',390,844,'#visitList .visit-card',['[data-visit-id="qa-v1"]'],'#visitDialog[open]')
+           shot('staff-active-record','staff.html',390,844,'#visitList .visit-card',['[data-visit-id="qa-v2"]'],'#recordForm',scroll='#planItemList')
+           shot('staff-record-fields','staff.html',390,844,'#visitList .visit-card',['[data-visit-id="qa-v2"]'],'#recordForm',scroll='#familyPublicComment')
+           shot('staff-completed','staff.html',390,844,'#visitList .visit-card',['[data-visit-id="qa-v3"]'],'#completedArea',scroll='#completedArea')
+           shot('staff-handover','staff.html',390,844,'#visitList .visit-card',['[data-visit-id="qa-v2"]','#openHandoverButton'],'#handoverDialog[open]')
+           shot('staff-incident','staff.html',390,844,'#visitList .visit-card',['[data-visit-id="qa-v2"]','#openIncidentButton'],'#incidentDialog[open]')
+           for file in ['family.html','member.html']:
+            prefix=file.split('.')[0];shot(prefix+'-home',file,390,844,'#nextVisitDate',target='#viewerName')
+            for section in ['visitsSection','reportsSection','messageList']:
+             shot(prefix+'-'+section,file,390,844,'#nextVisitDate',target='#'+section,scroll='#'+section)
+            for modal in ['messageModal','inquiryModal']:
+             shot(prefix+'-'+modal,file,390,844,'#nextVisitDate',[f'[data-open-modal="{modal}"]'],f'#{modal}')
+           shot('records-list','records.html',1440,960,'#recordsList .record-row')
+           shot('records-detail','records.html',1440,960,'#recordsList .record-row',['[data-record-detail]'],'#recordDialog[open]')
+           shot('settings-office','settings.html',1440,960,'#officeName')
+           shot('settings-line','settings.html',1440,960,'#officeName',['.tab-button[data-tab="line"]'],'#pendingLinkList .link-card')
+           shot('settings-approve','settings.html',1440,960,'#officeName',['.tab-button[data-tab="line"]','[data-approve]'],'#approveDialog[open]')
+           shot('system-check','system-check.html',1440,960,'#overallCard.good',target='#apiGroups')
+           browser.close()
+          server.shutdown()
+          cover=OUT/'official-cover.webp'; cover_info={'present':cover.exists(),'source':'https://dpro-shop.com/systems/homecare-r10-hero.webp','expected_git_blob':'655d5b829f52f4dd3d1150838fd48e3b98072879'}
+          if cover.exists():cover_info['sha256']=hashlib.sha256(cover.read_bytes()).hexdigest()
+          report_json={'fixed_main_sha':SHA,'branch_sha':os.environ['GITHUB_SHA'],'branch':os.environ['GITHUB_REF'],'run_id':os.environ['GITHUB_RUN_ID'],'captured':manifest,'failures':failures,'page_errors':errors,'external_get_blocked':blocked,'mocked_get':mocked,'unknown_mock_get':unknown,'non_get_blocked':nonget,'cover':cover_info,'production_network_requests_forwarded':0,'production_writes':0,'mode':'isolated original source with fabricated GET fixtures, not production authentication/operations QA'}
+          (OUT/'capture-manifest.json').write_text(json.dumps(report_json,ensure_ascii=False,indent=2));print(json.dumps({'captures':len(manifest),'failures':len(failures),'errors':len(errors),'unknown':len(unknown),'nonget':len(nonget),'blocked':len(blocked),'cover':cover_info},ensure_ascii=False),flush=True)
+          if failures or errors or unknown or nonget or not manifest or not cover.exists():sys.exit(1)
+          PYCODE
+          python -m py_compile "$RUNNER_TEMP/homecare-capture.py"
+          # Run as the normal runner user in a fresh network namespace. Only loopback is up.
+          # If isolation setup is unavailable, fail closed. No fallback to connected browser.
+          sudo unshare --net -- bash -c 'set -euo pipefail; ip link set lo up; ip -brief addr; test -z "$(ip route show default)"; exec runuser -u "$1" -- env GITHUB_WORKSPACE="$2" RUNNER_TEMP="$3" GITHUB_SHA="$4" GITHUB_REF="$5" GITHUB_RUN_ID="$6" "$7" "$8"' _ "$(id -un)" "$GITHUB_WORKSPACE" "$RUNNER_TEMP" "$GITHUB_SHA" "$GITHUB_REF" "$GITHUB_RUN_ID" "$(command -v python)" "$RUNNER_TEMP/homecare-capture.py"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: HOMECARE-PROPOSAL-CAPTURE-${{ github.sha }}
+          path: ${{ runner.temp }}/homecare-proposal-capture
+          if-no-files-found: warn
+          retention-days: 14
